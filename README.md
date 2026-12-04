@@ -1,44 +1,35 @@
 # calendario-imagenes
 
-Genera un calendario A3 vertical imprimible con fotos a partir de una carpeta de imágenes.
+Genera un calendario A3 vertical imprimible con **collage de fotos** estilo referencia adjunta.
 
 ## Características
 
-- 📷 **Fotos de mes**: Cada mes muestra una foto de cabecera
-- 🎂 **Días especiales**: Imágenes para cumpleaños/eventos en días concretos
-- 🎨 **3 temas**: moderno (oscuro), natural (sepia), minimal (blanco/negro)
+- 📷 **Collage de fotos**: Cada mes muestra un mosaico de tus fotos (principal + extras)
+- 🎂 **Días especiales**: Mini-fotos en días concretos (cumpleaños, eventos)
+- 🎨 **4 temas**: clásico (azul), moderno (violeta), natural (verde), minimal (B/N)
 - 🖨️ **Listo para imprimir**: Formato A3 vertical optimizado con CSS print
 - 📄 **PDF**: Generación directa con weasyprint (o imprimir desde navegador)
-- 📦 **Todo en un archivo**: Las imágenes se incrustan como data URIs (portable)
-
-## Requisitos
-
-- Python 3.9+ (usa `from __future__ import annotations` para compatibilidad)
-- Para PDF: `weasyprint` (opcional, el HTML es imprimible directamente)
+- 📦 **Portátil**: Las imágenes se incrustan como data URIs
 
 ## Instalación
 
 ```bash
-# Clona el repositorio
 git clone https://github.com/SoftwareFactory-Molero/calendario-imagenes.git
 cd calendario-imagenes
 
-# (Opcional) Para generación de PDF
+# (Opcional) Para PDF
 pip install weasyprint
 ```
 
-## Uso
-
-### Preparar la carpeta
+## Preparar la carpeta
 
 Coloca las imágenes en una carpeta:
 
-**Fotos de mes** (nombradas con el nombre completo del mes en español):
+**Fotos del mes** (nombre debe contener el mes en español):
 ```
-Enero.jpg
-Febrero.png
-Marzo.jpg
-Abril.webp
+Enero.jpg                    → foto principal de enero
+Vacaciones Enero.jpg          → foto extra para collage
+Enero2.png                    → foto extra para collage
 ...
 ```
 
@@ -49,96 +40,57 @@ Abril.webp
 25-07.png   → 25 de julio
 ```
 
-### Ejecutar
+## Ejecutar
 
 ```bash
-# Generar calendario.html en el directorio actual
+cd /ruta/con/tus/fotos
+
+# Generar calendario.html
 python3 calendario.py
 
-# Con generación de PDF (requiere weasyprint)
+# Con PDF (requiere weasyprint)
 python3 calendario.py --pdf
 
-# Calendario para otro año
+# Otro año
 python3 calendario.py --year 2028
 
-# Nombre de salida personalizado
-python3 calendario.py --output mi_calendario
+# Nombre personalizado
+python3 calendario.py --output vacaciones_2027
 
-# Tema diferente
-python3 calendario.py --theme natural
+# Tema
+python3 calendario.py --theme clásico     # Azul (como la referencia)
+python3 calendario.py --theme moderno     # Violeta oscuro
+python3 calendario.py --theme natural     # Verde sepia
+python3 calendario.py --theme minimal     # Blanco y negro
 
-# Directorio de imágenes personalizado
-python3 calendario.py --dir /ruta/a/mis/fotos
-
-# Solo listar imágenes encontradas (sin generar archivo)
+# Solo listar imágenes
 python3 calendario.py --dry-run
 ```
 
-### Imprimir
+## Imprimir
 
-1. Abre `calendario.html` en tu navegador
-2. Pulsa `Ctrl+P` (o `Cmd+P` en Mac)
-3. Selecciona:
-   - **Formato de papel**: A3
+1. Abre `calendario.html` en el navegador
+2. `Ctrl+P` (o `Cmd+P` en Mac)
+3. Configuración:
+   - **Papel**: A3
    - **Orientación**: Vertical
-   - **Márgenes**: Ninguno (o mínimo)
+   - **Márgenes**: Mínimo
    - **Gráficos de fondo**: ✅ Activado
-4. Guarda como PDF o imprime directamente
+4. Guardar como PDF o imprimir
 
-## Argumentos
+## Temas
 
-| Argumento | Descripción | Default |
-|-----------|-------------|---------|
-| `--year` | Año del calendario | Año actual |
-| `--output` | Nombre base de salida | `calendario` |
-| `--pdf` | Generar PDF además de HTML | No |
-| `--theme` | Tema de colores: moderno, natural, minimal | moderno |
-| `--dir` | Directorio de imágenes | Directorio actual |
-| `--dry-run` | Solo listar imágenes, no generar | No |
+| Tema | Color del título | Estilo |
+|------|------------------|--------|
+| `clásico` | Azul oscuro `#1a237e` | Similar a la referencia adjunta |
+| `moderno` | Violeta `#6c63ff` | Oscuro, moderno |
+| `natural` | Verde bosque `#3e5f3e` | Cálido, orgánico |
+| `minimal` | Negro `#111111` | Limpio, editorial |
 
-## Formato de archivos de entrada
+## Estructura del calendario
 
-### Fotos de mes
-
-El nombre del archivo debe coincidir con el nombre completo del mes en español (insensible a mayúsculas/minúsculas):
-
-| Archivo | Mes |
-|---------|-----|
-| `Enero.jpg` | Enero |
-| `Febrero.png` | Febrero |
-| `Marzo.webp` | Marzo |
-| ... | ... |
-
-### Fotos de día
-
-Formato: `DD-MM.ext` (día de dos dígitos, guion, mes de dos dígitos):
-
-| Archivo | Fecha |
-|---------|-------|
-| `01-01.png` | 1 de enero |
-| `14-02.jpg` | 14 de febrero |
-| `25-12.webp` | 25 de diciembre |
-
-## Temas disponibles
-
-### `moderno`
-Fondo oscuro con acentos violeta/rosa. Ideal para pantalla o impresión con fondos oscuros.
-
-### `natural`
-Paleta cálida sepia/verde. Estilo clásico con tipografía serif.
-
-### `minimal`
-Blanco y negro limpio. Estilo editorial profesional.
-
-## Estructura del proyecto
-
-```
-calendario-imagenes/
-├── calendario.py      # Script principal (CLI)
-├── README.md
-└── requirements.txt   # (opcional) weasyprint
-```
-
-## Licencia
-
-MIT
+Cada tarjeta de mes contiene:
+1. **Collage de fotos**: Mosaico de 3×2 (foto principal grande a la izquierda + hasta 5 fotos pequeñas a la derecha)
+2. **Título**: Nombre del mes grande + año, centrado
+3. **Nombres de días**: Lun-Dom en mayúsculas pequeñas
+4. **Grid**: 5 filas × 7 columnas con bordes finos, números a la derecha

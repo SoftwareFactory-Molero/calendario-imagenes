@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-calendario-imagenes — Genera un calendario A3 imprimible con fotos.
+calendario-imagenes — Genera un calendario A3 imprimible con collage de fotos.
 
 Escanea la carpeta actual buscando:
-  - Fotos de mes:        Enero.jpg, Febrero.png, ...
+  - Fotos de mes:        Enero.jpg, Febrero.png, ... (una principal + extra para collage)
   - Fotos de día/especial: 22-01.png (22 de enero), 15-07.jpg (15 de julio), ...
 
 Genera:
@@ -16,6 +16,8 @@ Uso:
     python3 calendario.py --pdf          # HTML + PDF
     python3 calendario.py --year 2027    # año diferente (default: actual)
     python3 calendario.py --output mi_cal  # salida: mi_cal.html / mi_cal.pdf
+    python3 calendario.py --theme natural
+    python3 calendario.py --theme minimal
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import datetime
 import os
 import sys
 
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -32,8 +35,9 @@ MESES = [
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ]
-MESES_CORTOS = [m[:3] for m in MESES]
-DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+MESES_LOWER = [m.lower() for m in MESES]
+DIAS_SEMANA = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DOMINGO"]
+
 
 # ---------------------------------------------------------------------------
 # Image scanning
@@ -46,36 +50,39 @@ def _valid_img_ext(path: str) -> bool:
     return ext.lower() in IMAGEN_EXTS
 
 
-def scan_images(directory: str, year: int):
-    """Return (month_images, day_images).
+def _month_from_name(name: str) -> str | None:
+    """Check if filename contains a month name (case-insensitive). Return month name or None."""
+    name_lower = name.lower()
+    # Remove extension
+    _, ext = os.path.splitext(name_lower)
+    if ext:
+        name_lower = name_lower[: -len(ext)]
+    # Check if any month name appears in the filename
+    for i, ml in enumerate(MESES_LOWER):
+        if ml in name_lower:
+            return MESES[i]
+    return None
 
-    month_images:  dict month_name -> filepath
-    day_images:    dict (day, month_num) -> filepath   e.g. (22, 1) -> "22-01.png"
+
+def scan_images(directory: str, year: int):
+    """Return (month_main, month_collage, day_images).
+
+    month_main:   dict month_name -> filepath  (best single photo per month)
+    month_collage: dict month_name -> [filepath, ...]  (ALL photos for that month, for collage)
+    day_images:   dict (day, month_num) -> filepath   e.g. (22, 1) -> "22-01.png"
     """
-    month_images: dict[str, str] = {}
+    month_main: dict[str, str] = {}
+    month_collage: dict[str, list[str]] = {m: [] for m in MESES}
     day_images: dict[tuple[int, int], str] = {}
 
     for name in sorted(os.listdir(directory)):
         if not _valid_img_ext(name):
             continue
         full = os.path.join(directory, name)
-        name_lower = name.lower()
 
-        # Match month images
-        for mes in MESES:
-            base = mes.lower()
-            # Match: Enero.jpg, enero.png, ENERO.webp, etc.
-            # Extract extension
-            _, ext = os.path.splitext(name)
-            name_no_ext = name_lower[: -len(ext)] if ext else name_lower
-            if name_no_ext == base:
-                month_images[mes] = full
-                break
-
-        # Match day images: DD-MM.ext
-        parts = name_lower.split(".")
-        base_no_ext = ".".join(parts[:-1]) if len(parts) > 1 else name_lower
-        # Try DD-MM pattern
+        # Check day images: DD-MM.ext
+        parts = name.lower().split(".")
+        base_no_ext = ".".join(parts[:-1]) if len(parts) > 1 else name.lower()
         if "-" in base_no_ext:
             day_part, month_part = base_no_ext.rsplit("-", 1)
             try:
@@ -83,112 +90,118 @@ def scan_images(directory: str, year: int):
                 month_num = int(month_part)
                 if 1 <= day <= 31 and 1 <= month_num <= 12:
                     day_images[(day, month_num)] = full
+                    continue
             except ValueError:
                 pass
 
-    return month_images, day_images
+        # Check month images
+        mes = _month_from_name(name)
+        if mes:
+            month_collage[mes].append(full)
+            # Best match: exact filename first, then any match
+            name_lower = name.lower().split(".")[0] if "." in name.lower() else name.lower()
+            if name_lower == mes.lower():
+                month_main[mes] = full
+            elif mes not in month_main:
+                month_main[mes] = full
+
+    return month_main, month_collage, day_images
 
 
 # ---------------------------------------------------------------------------
 # Calendar data
 # ---------------------------------------------------------------------------
-def get_month_days(year: int, month: int) -> list[int | None]:
-    """Return a list of lists for the calendar grid.
+def get_month_days(year: int, month: int) -> list[list[int | None]]:
+    """Return a list of weeks, each week is a list of 7 days (Mon-Sun).
 
-    Each inner list is a week (Mon-Sun).  None represents empty cells.
+    None means empty cell (day outside the month).
     """
     import calendar
     cal = calendar.Calendar(firstweekday=0)  # Monday
     weeks = cal.monthdayscalendar(year, month)
-    result = []
-    for week in weeks:
-        row = []
-        for d in week:
-            if d == 0:
-                row.append(None)
-            else:
-                row.append(d)
-        result.append(row)
-    # Pad last week if needed
-    if result and len(result[-1]) < 7:
-        missing = 7 - len(result[-1])
-        result[-1].extend([None] * missing)
-    return result
+    return [[None if d == 0 else d for d in week] for week in weeks]
 
 
 # ---------------------------------------------------------------------------
 # Color themes
 # ---------------------------------------------------------------------------
 THEMES = {
+    "clásico": {
+        "title_color": "#1a237e",       # Dark blue like the reference
+        "title_year": "#1a237e",
+        "day_normal": "#1a1a1a",
+        "day_weekend": "#c62828",        # Red for Sat/Sun
+        "day_bg": "#ffffff",
+        "grid_border": "#cccccc",
+        "font": "'Helvetica Neue', 'Arial', 'Lato', sans-serif",
+        "font_title": "'Helvetica Neue', 'Arial Black', sans-serif",
+        "collage_bg": "#f5f5f5",
+    },
     "moderno": {
-        "bg": "#0f0f1a",
-        "card_bg": "#1a1a2e",
-        "text": "#e0e0ff",
-        "text_muted": "#8888aa",
-        "accent": "#6c63ff",
-        "accent_light": "#8b83ff",
-        "day_bg": "#16213e",
-        "today_bg": "#6c63ff",
-        "today_text": "#ffffff",
-        "special_bg": "#ff6b6b",
-        "border": "#2a2a4a",
-        "header_gradient": "linear-gradient(135deg, #6c63ff 0%, #e91e8c 100%)",
-        "font": "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif",
+        "title_color": "#6c63ff",
+        "title_year": "#8b83ff",
+        "day_normal": "#1a1a2e",
+        "day_weekend": "#e91e8c",
+        "day_bg": "#ffffff",
+        "grid_border": "#e0e0f0",
+        "font": "'Inter', 'Segoe UI', system-ui, sans-serif",
+        "font_title": "'Inter', sans-serif",
+        "collage_bg": "#f0f0ff",
     },
     "natural": {
-        "bg": "#f5f0e8",
-        "card_bg": "#ffffff",
-        "text": "#2d2d2d",
-        "text_muted": "#777777",
-        "accent": "#4a7c59",
-        "accent_light": "#6a9c79",
-        "day_bg": "#f0ebe3",
-        "today_bg": "#4a7c59",
-        "today_text": "#ffffff",
-        "special_bg": "#d4765a",
-        "border": "#d4c9b8",
-        "header_gradient": "linear-gradient(135deg, #4a7c59 0%, #8fbc8f 100%)",
+        "title_color": "#3e5f3e",
+        "title_year": "#5a8a5a",
+        "day_normal": "#2d2d2d",
+        "day_weekend": "#b5472a",
+        "day_bg": "#ffffff",
+        "grid_border": "#d4c9b8",
         "font": "'Georgia', 'Times New Roman', serif",
+        "font_title": "'Georgia', serif",
+        "collage_bg": "#f5f0e8",
     },
     "minimal": {
-        "bg": "#ffffff",
-        "card_bg": "#ffffff",
-        "text": "#1a1a1a",
-        "text_muted": "#999999",
-        "accent": "#1a1a1a",
-        "accent_light": "#333333",
-        "day_bg": "#f7f7f7",
-        "today_bg": "#1a1a1a",
-        "today_text": "#ffffff",
-        "special_bg": "#ff4757",
-        "border": "#e0e0e0",
-        "header_gradient": "linear-gradient(135deg, #1a1a1a 0%, #444444 100%)",
+        "title_color": "#111111",
+        "title_year": "#111111",
+        "day_normal": "#111111",
+        "day_weekend": "#666666",
+        "day_bg": "#ffffff",
+        "grid_border": "#d0d0d0",
         "font": "'Helvetica Neue', 'Arial', sans-serif",
+        "font_title": "'Helvetica Neue', 'Arial Black', sans-serif",
+        "collage_bg": "#fafafa",
     },
 }
 
-DEFAULT_THEME = "moderno"
+DEFAULT_THEME = "clásico"
 
 
 # ---------------------------------------------------------------------------
-# Font download helper
+# Image embedding
 # ---------------------------------------------------------------------------
-def _ensure_font(font_name: str, theme: dict) -> str:
-    """Return CSS @import for the theme font if it's a web font."""
-    font_map = {
-        "Inter": "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap",
-    }
-    if font_name == "Inter":
-        return f'    @import url("{font_map[font_name]}");\n'
-    return ""
+def _embed_image(path: str) -> tuple[str, str] | None:
+    """Embed image as base64 data URI. Returns (src, mime) or None."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        ext = os.path.splitext(path)[1].lower()
+        mime_map = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+                    ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp",
+                    ".svg": "image/svg+xml", ".tiff": "image/tiff", ".tif": "image/tiff"}
+        mime = mime_map.get(ext, "image/jpeg")
+        import base64
+        b64 = base64.b64encode(data).decode()
+        return (f"data:{mime};base64,{b64}", mime)
+    except Exception:
+        return None
 
 
 # ---------------------------------------------------------------------------
 # HTML generation
 # ---------------------------------------------------------------------------
-def generate_html(month_images: dict, day_images: dict, year: int, theme_name: str = "moderno") -> str:
+def generate_html(month_main: dict, month_collage: dict, day_images: dict,
+                  year: int, theme_name: str = "clásico") -> str:
     theme = THEMES[theme_name]
-    t = theme  # alias
+    t = theme
 
     # Build all 12 months
     months_html = ""
@@ -197,91 +210,98 @@ def generate_html(month_images: dict, day_images: dict, year: int, theme_name: s
         month_num = mi + 1
         grid = get_month_days(year, month_num)
 
-        # Header image
-        header_img = ""
-        if month_name in month_images:
-            path = month_images[month_name]
-            # Encode as data URI for portability
-            try:
-                with open(path, "rb") as f:
-                    data = f.read()
-                # Determine MIME
-                ext = os.path.splitext(path)[1].lower()
-                mime_map = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-                            ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp",
-                            ".svg": "image/svg+xml", ".tiff": "image/tiff", ".tif": "image/tiff"}
-                mime = mime_map.get(ext, "image/jpeg")
-                import base64
-                b64 = base64.b64encode(data).decode()
-                header_img = f'<img class="month-header-img" src="data:{mime};base64,{b64}" alt="{month_name}">'
-            except Exception:
-                header_img = f'<div class="month-header-placeholder">{month_name}</div>'
+        # --- Build collage of month photos ---
+        collage_photos = month_collage.get(month_name, [])
+        collage_html = ""
+        if collage_photos:
+            # First photo is the main one (if exact match, otherwise first one)
+            main_photo = month_main.get(month_name, collage_photos[0])
+            others = [p for p in collage_photos if p != main_photo]
 
-        # Build day cells
-        day_cells = ""
-        for week in grid:
-            week_row = ""
-            for day in week:
-                if day is None:
-                    week_row += '<div class="day-cell empty"></div>'
+            # Build a responsive mosaic
+            # Layout: main photo takes ~60% on left, others fill the right
+            # Row 1: main (top-left) | photo2 (top-right)
+            # Row 2: main (bottom-left) | photo3 (middle-right) | photo4 (top-right)
+            # Row 3: empty | photo5 (bottom-right)
+            #
+            # Simplified: grid layout
+            # [    main     ][ photo2 ][ photo3 ]
+            # [    main     ][ photo4 ][ photo5 ]
+            #
+            # CSS Grid: 3 columns, 2 rows
+            # main spans 2 rows (row 1-2, col 1)
+            # photos fill the rest
+
+            cells = []
+            # Main photo: spans 2 rows, 2 columns (left side)
+            src_main, _ = _embed_image(main_photo) or (None, None)
+            if src_main:
+                cells.append(f'<div class="collage-main"><img src="{src_main}" alt="{month_name}"></div>')
+            # Other photos: one per cell
+            for i, photo in enumerate(others[:5]):  # max 5 more photos
+                src, _ = _embed_image(photo) or (None, None)
+                if src:
+                    cells.append(f'<img class="collage-thumb" src="{src}" alt="Foto {month_name}">')
                 else:
-                    # Check for special image
-                    special_img = ""
-                    if (day, month_num) in day_images:
-                        try:
-                            with open(day_images[(day, month_num)], "rb") as f:
-                                img_data = f.read()
-                            _, ext = os.path.splitext(day_images[(day, month_num)])
-                            mime_map = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-                                        ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp",
-                                        ".svg": "image/svg+xml"}
-                            mime = mime_map.get(ext.lower(), "image/png")
-                            import base64
-                            b64 = base64.b64encode(img_data).decode()
-                            special_img = f'<img class="day-special-img" src="data:{mime};base64,{b64}" alt="Día especial">{day}'
-                        except Exception:
-                            special_img = f'<span class="day-label special">{day}</span>'
-                    else:
-                        special_img = f'<span class="day-label">{day}</span>'
+                    cells.append('<div class="collage-thumb empty"></div>')
 
-                    week_row += f'<div class="day-cell">{special_img}</div>'
-            day_cells += f'<div class="week-row">{week_row}</div>\n'
+            # If less than 6 photos, fill remaining with empty slots
+            total_cells = len(cells)
+            if total_cells < 6:
+                for _ in range(6 - total_cells):
+                    cells.append('<div class="collage-thumb empty"></div>')
+
+            collage_html = f'<div class="collage-grid">{"".join(cells)}</div>'
+        else:
+            # Placeholder when no photos
+            collage_html = f'<div class="collage-placeholder">{month_name}</div>'
+
+        # --- Build day cells ---
+        day_rows = ""
+        for week in grid:
+            week_cells = ""
+            for day_idx, day in enumerate(week):
+                if day is None:
+                    week_cells += '<div class="dcell empty"></div>'
+                else:
+                    # Weekend: Saturday=5, Sunday=6
+                    is_weekend = (day_idx >= 5)
+                    weekend_class = ' weekend' if is_weekend else ''
+                    # Check for special day image
+                    if (day, month_num) in day_images:
+                        img_data = _embed_image(day_images[(day, month_num)])
+                        if img_data:
+                            src, _ = img_data
+                            week_cells += f'<div class="dcell has-img{weekend_class}"><img class="day-img" src="{src}" alt="Día {day}">{day}</div>'
+                        else:
+                            week_cells += f'<div class="dcell{weekend_class}">{day}</div>'
+                    else:
+                        week_cells += f'<div class="dcell{weekend_class}">{day}</div>'
+            day_rows += f'<div class="drow">{week_cells}</div>\n'
 
         months_html += f"""
         <div class="month-card">
+            <div class="photo-collage">
+                {collage_html}
+            </div>
             <div class="month-title">
-                <span>{month_name}</span>
-                <span class="year-tag">{year}</span>
+                <span class="month-name">{month_name}</span>
+                <span class="month-year">{year}</span>
             </div>
-            {header_img}
-            <div class="days-header">
-                {" ".join(f'<div class="day-name">{dn}</div>' for dn in DIAS_SEMANA)}
+            <div class="day-names">
+                {" ".join(f'<div class="dn">{dn}</div>' for dn in DIAS_SEMANA)}
             </div>
-            <div class="days-grid">
-                {day_cells}
+            <div class="calendar-grid">
+                {day_rows}
             </div>
         </div>
         """
 
-    # Full HTML
+    # Full CSS
     css = f"""
-    :root {{
-        --bg: {t['bg']};
-        --card-bg: {t['card_bg']};
-        --text: {t['text']};
-        --text-muted: {t['text_muted']};
-        --accent: {t['accent']};
-        --accent-light: {t['accent_light']};
-        --day-bg: {t['day_bg']};
-        --today-bg: {t['today_bg']};
-        --today-text: {t['today_text']};
-        --special-bg: {t['special_bg']};
-        --border: {t['border']};
-    }}
-
     @page {{
         size: A3 portrait;
-        margin: 8mm;
+        margin: 6mm 8mm;
     }}
 
     * {{
@@ -292,9 +312,7 @@ def generate_html(month_images: dict, day_images: dict, year: int, theme_name: s
 
     body {{
         font-family: {t['font']};
-        background: var(--bg);
-        color: var(--text);
-        padding: 0;
+        background: white;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }}
@@ -303,147 +321,182 @@ def generate_html(month_images: dict, day_images: dict, year: int, theme_name: s
         display: grid;
         grid-template-columns: 1fr 1fr;
         grid-template-rows: repeat(6, 1fr);
-        gap: 4mm;
+        gap: 3mm;
         width: 100%;
         height: 100%;
     }}
 
     .month-card {{
-        background: var(--card-bg);
-        border-radius: 4mm;
-        border: 0.3mm solid var(--border);
-        overflow: hidden;
         display: flex;
         flex-direction: column;
-        box-shadow: 0 0.5mm 2mm rgba(0,0,0,0.15);
+        overflow: hidden;
         page-break-inside: avoid;
     }}
 
-    .month-title {{
-        background: {t['header_gradient']};
-        padding: 2.5mm 3mm 2mm;
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
+    /* === Collage de fotos === */
+    .photo-collage {{
+        background: {t['collage_bg']};
+        padding: 1.5mm;
+        flex-shrink: 0;
     }}
 
-    .month-title span:first-child {{
-        font-size: 9pt;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 1.5pt;
-        color: white;
+    .collage-grid {{
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(2, 1fr);
+        gap: 1.5mm;
+        height: 34mm;
     }}
 
-    .year-tag {{
-        font-size: 7pt;
-        font-weight: 300;
-        color: rgba(255,255,255,0.8);
+    .collage-main {{
+        grid-row: 1 / 3;
+        grid-column: 1 / 2;
+        border-radius: 1.5mm;
+        overflow: hidden;
+        min-height: 0;
     }}
 
-    .month-header-img {{
+    .collage-main img {{
         width: 100%;
-        height: 32mm;
+        height: 100%;
         object-fit: cover;
         display: block;
     }}
 
-    .month-header-placeholder {{
+    .collage-thumb {{
+        border-radius: 1.5mm;
+        overflow: hidden;
+        min-height: 0;
+    }}
+
+    .collage-thumb img {{
         width: 100%;
-        height: 32mm;
-        background: linear-gradient(135deg, var(--day-bg) 0%, var(--border) 100%);
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }}
+
+    .collage-thumb.empty {{
+        background: var(--grid-border, #e0e0e0);
+        border-radius: 1.5mm;
+    }}
+
+    .collage-placeholder {{
+        width: 100%;
+        height: 34mm;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 14pt;
+        background: {t['collage_bg']};
+        color: #999;
+        font-size: 11pt;
         font-weight: 300;
-        color: var(--text-muted);
-        letter-spacing: 3pt;
+        letter-spacing: 2pt;
         text-transform: uppercase;
     }}
 
-    .days-header {{
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        padding: 1.5mm 2mm 1mm;
-        gap: 0;
-    }}
-
-    .day-name {{
+    /* === Título del mes === */
+    .month-title {{
         text-align: center;
-        font-size: 5.5pt;
-        font-weight: 600;
-        color: var(--accent);
-        text-transform: uppercase;
-        letter-spacing: 0.5pt;
-        padding: 0.5mm 0;
+        padding: 2mm 2mm 1.5mm;
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: 3pt;
     }}
 
-    .days-grid {{
+    .month-name {{
+        font-family: {t['font_title']};
+        font-size: 13pt;
+        font-weight: 800;
+        color: {t['title_color']};
+        letter-spacing: 1pt;
+        text-transform: uppercase;
+    }}
+
+    .month-year {{
+        font-family: {t['font_title']};
+        font-size: 13pt;
+        font-weight: 300;
+        color: {t['title_year']};
+        letter-spacing: 0.5pt;
+    }}
+
+    /* === Nombres de días === */
+    .day-names {{
         display: grid;
         grid-template-columns: repeat(7, 1fr);
-        gap: 0.5mm;
-        padding: 0 2mm 2mm;
+        gap: 0;
+        padding: 1mm 1mm 1mm;
+        border-bottom: 0.3pt solid {t['grid_border']};
+    }}
+
+    .dn {{
+        text-align: center;
+        font-size: 5pt;
+        font-weight: 600;
+        color: {t['title_color']};
+        text-transform: uppercase;
+        letter-spacing: 0.3pt;
+    }}
+
+    /* === Grid del calendario === */
+    .calendar-grid {{
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        grid-template-rows: repeat(5, 1fr);
+        gap: 0;
         flex: 1;
     }}
 
-    .week-row {{
+    .drow {{
         display: contents;
     }}
 
-    .day-cell {{
-        background: var(--day-bg);
-        border-radius: 1.5mm;
+    .dcell {{
+        padding: 0.5mm;
         display: flex;
         align-items: flex-start;
         justify-content: center;
-        padding: 0.8mm;
-        min-height: 6mm;
         position: relative;
-        border: 0.2mm solid transparent;
+        border: 0.2pt solid {t['grid_border']};
+        min-height: 5mm;
     }}
 
-    .day-cell.empty {{
-        background: transparent;
+    .dcell.empty {{
         border: none;
+        background: transparent;
     }}
 
-    .day-label {{
-        font-size: 6pt;
-        font-weight: 600;
-        color: var(--text);
-        width: 100%;
-        text-align: center;
+    .dcell > span,
+    .dcell > div {{
+        font-size: 7pt;
+        font-weight: 500;
+        color: {t['day_normal']};
     }}
 
-    .day-label.special {{
-        background: var(--special-bg);
-        color: white;
-        border-radius: 1mm;
-        padding: 0.3mm 0.8mm;
-        font-size: 5pt;
+    .dcell.weekend {{
+        color: {t['day_weekend']};
     }}
 
-    .day-special-img {{
-        width: 100%;
-        aspect-ratio: 1;
+    .dcell.has-img {{
+        padding: 1mm;
+    }}
+
+    .day-img {{
+        width: 4mm;
+        height: 4mm;
         object-fit: cover;
-        border-radius: 1mm;
-        border: 0.3mm solid var(--border);
+        border-radius: 0.5mm;
+        position: absolute;
+        top: 0.5mm;
+        right: 0.5mm;
+        border: 0.2mm solid rgba(0,0,0,0.15);
     }}
 
-    .day-cell.has-special {{
-        background: var(--card-bg);
-        border-color: var(--accent);
-    }}
-
-    /* Print overrides */
+    /* === Print overrides === */
     @media print {{
-        body {{ background: white; }}
-        .month-card {{
-            box-shadow: none;
-            border: 0.3mm solid #ccc;
-        }}
+        .month-card {{ page-break-inside: avoid; }}
     }}
     """
 
@@ -452,7 +505,6 @@ def generate_html(month_images: dict, day_images: dict, year: int, theme_name: s
 <head>
     <meta charset="UTF-8">
     <title>Calendario {year}</title>
-    {_ensure_font('Inter', t)}
     <style>
 {css}
     </style>
@@ -487,16 +539,23 @@ def generate_pdf(html_path: str, output_path: str) -> bool:
 # ---------------------------------------------------------------------------
 def main():
     parser = argparse.ArgumentParser(
-        description="Genera un calendario A3 imprimible con fotos desde una carpeta.",
+        description="Genera un calendario A3 imprimible con collage de fotos.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Ejemplos:
   python3 calendario.py                        # Genera calendario.html
-  python3 calendario.py --pdf                  # Genera calendario.html + calendario.pdf
-  python3 calendario.py --year 2027            # Calendario para 2027
-  python3 calendario.py --output mi_cal        # Salida: mi_cal.html / mi_cal.pdf
-  python3 calendario.py --theme natural        # Tema natural/sepia
-  python3 calendario.py --theme minimal        # Tema blanco y negro minimal
+  python3 calendario.py --pdf                  # HTML + PDF
+  python3 calendario.py --year 2027            # Año 2027
+  python3 calendario.py --output mi_cal        # Salida: mi_cal.html
+  python3 calendario.py --theme clásico        # Estilo referencia adjunta
+  python3 calendario.py --theme moderno        # Tema violeta oscuro
+  python3 calendario.py --theme natural        # Tema verde sepia
+  python3 calendario.py --theme minimal        # Blanco y negro
+
+Organización de fotos:
+  Enero.jpg, Febrero.png, ...          → fotos principales del mes
+  Mis vacaciones Enero.jpg, Enero2.png → fotos extra para collage
+  05-01.png, 14-02.jpg, ...            → fotos de cumpleaños/eventos
         """,
     )
     parser.add_argument("--year", type=int, default=datetime.date.today().year,
@@ -506,15 +565,14 @@ Ejemplos:
     parser.add_argument("--pdf", action="store_true",
                         help="Generar PDF además de HTML (requiere weasyprint)")
     parser.add_argument("--theme", choices=sorted(THEMES.keys()), default=DEFAULT_THEME,
-                        help=f"Paleta de colores (default: {DEFAULT_THEME})")
+                        help=f"Tema de colores (default: {DEFAULT_THEME})")
     parser.add_argument("--dir", type=str, default=None,
                         help="Directorio de imágenes (default: directorio actual)")
     parser.add_argument("--dry-run", action="store_true",
-                        help="Solo listar imágenes encontradas, no generar nada")
+                        help="Solo listar imágenes, no generar archivo")
 
     args = parser.parse_args()
 
-    # Resolve working directory
     work_dir = args.dir if args.dir else os.getcwd()
     work_dir = os.path.abspath(work_dir)
 
@@ -522,60 +580,60 @@ Ejemplos:
         print(f"❌  El directorio '{work_dir}' no existe.")
         sys.exit(1)
 
-    print(f"📂 Escaneando imágenes en: {work_dir}")
-    print(f"📅 Calendario para: {args.year}")
-    print(f"🎨 Tema: {args.theme}")
+    print(f"📂 Escaneando: {work_dir}")
+    print(f"📅 Calendario {args.year} — Tema: {args.theme}\n")
 
-    # Scan images
-    month_images, day_images = scan_images(work_dir, args.year)
+    month_main, month_collage, day_images = scan_images(work_dir, args.year)
 
-    # Show findings
-    if month_images:
-        print(f"\n📷  {len(month_images)} fotos de mes encontradas:")
-        for mes, path in sorted(month_images.items()):
-            rel = os.path.relpath(path, work_dir)
-            print(f"     {mes:12s} → {rel}")
+    # Show month photos
+    total_month = 0
+    for mes in MESES:
+        photos = month_collage.get(mes, [])
+        if photos:
+            total_month += len(photos)
+            print(f"  📷  {mes:12s} ({len(photos)} foto{'s' if len(photos) > 1 else ''})")
+
+    # Show day photos
+    total_day = len(day_images)
+    if total_month > 0:
+        print(f"\n  {total_month} fotos de mes en total")
     else:
-        print("\n⚠  No se encontraron fotos de mes.")
-        print("   Nombra tus fotos: Enero.jpg, Febrero.png, ...")
+        print("\n  ⚠  No se encontraron fotos de mes.")
+        print("     Nombra las fotos con el mes: Enero.jpg, Mis vacaciones Enero.png, ...")
 
-    if day_images:
-        days_list = sorted(day_images.keys())
-        print(f"\n🎂  {len(day_images)} fotos de día/especial encontradas:")
-        for (day, month_num) in days_list:
+    if total_day > 0:
+        print(f"\n  🎂  {total_day} fotos de día/especial:")
+        for (day, month_num) in sorted(day_images.keys()):
             path = day_images[(day, month_num)]
             rel = os.path.relpath(path, work_dir)
             print(f"     {day:2d}/{month_num:02d}  →  {rel}")
     else:
-        print("\n⚠  No se encontraron fotos de día.")
-        print("   Nombra tus fotos: DD-MM.png (ej: 22-01.png = 22 de enero)")
+        print("\n  ⚠  No se encontraron fotos de día.")
+        print("     Nombra las fotos: DD-MM.png (ej: 22-01.png = 22 de enero)")
 
     if args.dry_run:
-        print("\n✅ Dry run completado. Sin archivo generado.")
+        print("\n✅ Dry run completado.")
         return
 
     # Generate HTML
-    html_content = generate_html(month_images, day_images, args.year, args.theme)
+    html_content = generate_html(month_main, month_collage, day_images, args.year, args.theme)
 
     base_name = args.output or "calendario"
     html_path = os.path.join(work_dir, f"{base_name}.html")
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(html_content)
-    print(f"\n✅ HTML generado: {html_path}")
+    print(f"\n✅ {html_path}")
 
-    # Generate PDF if requested
     if args.pdf:
         pdf_path = os.path.join(work_dir, f"{base_name}.pdf")
         try:
             generate_pdf(html_path, pdf_path)
-            print(f"✅ PDF generado: {pdf_path}")
+            print(f"✅ {pdf_path}")
         except ImportError:
-            print("⚠  weasyprint no está disponible para generar PDF.")
-            print("   Instala con: pip install weasyprint")
-            print(f"   Puedes imprimir el HTML abriéndolo en el navegador y usando Ctrl+P (Imprimir → Guardar como PDF).")
+            print("⚠  weasyprint no disponible. Imprime desde el navegador (Ctrl+P → Guardar como PDF).")
         except Exception as e:
-            print(f"⚠  Error generando PDF: {e}")
-            print(f"   Puedes imprimir el HTML abriéndolo en el navegador y usando Ctrl+P.")
+            print(f"⚠  Error PDF: {e}")
+            print("   Imprime desde el navegador (Ctrl+P → Guardar como PDF).")
 
 
 if __name__ == "__main__":
