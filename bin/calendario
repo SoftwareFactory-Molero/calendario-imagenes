@@ -1,0 +1,13 @@
+#!/bin/bash
+# Wrapper para calendario-imagenes
+# Levanta el contenedor Docker, montando la carpeta actual como volumen de datos.
+#
+# Uso:
+#   cd /ruta/con/tus/fotos
+#   calendario --year 2027 --theme clásico
+
+PROJECT_DIR="/Users/rubenmolero/Hermes/SoftwareFactory-Molero/calendario-imagenes"
+
+cd "$PROJECT_DIR"
+
+CALENDARIO_DATA_DIR="$OLDPWD" docker compose run --rm app "$@"

@@ -2,28 +2,32 @@
 
 Genera un calendario A3 vertical imprimible con **collage de fotos** estilo referencia adjunta.
 
-## Características
-
-- 📷 **Collage de fotos**: Cada mes muestra un mosaico de tus fotos (principal + extras)
-- 🎂 **Días especiales**: Mini-fotos en días concretos (cumpleaños, eventos)
-- 🎨 **4 temas**: clásico (azul), moderno (violeta), natural (verde), minimal (B/N)
-- 🖨️ **Listo para imprimir**: Formato A3 vertical optimizado con CSS print
-- 📄 **PDF**: Generación directa con weasyprint (o imprimir desde navegador)
-- 📦 **Portátil**: Las imágenes se incrustan como data URIs
-
-## Instalación
+## Uso con Docker
 
 ```bash
-git clone https://github.com/SoftwareFactory-Molero/calendario-imagenes.git
-cd calendario-imagenes
+# cd a la carpeta con tus fotos
+cd /ruta/con/tus/fotos
 
-# (Opcional) Para PDF
-pip install weasyprint
+# Generar calendario
+calendario --year 2027 --theme clásico
+
+# Con PDF
+calendario --year 2027 --pdf
+```
+
+## Wrapper ejecutable
+
+Se instala automáticamente en `~/.local/bin/calendario`:
+
+```bash
+calendario --year 2027
+calendario --year 2027 --theme moderno --output vacaciones
+calendario --year 2028 --dry-run
 ```
 
 ## Preparar la carpeta
 
-Coloca las imágenes en una carpeta:
+Coloca las imágenes en la carpeta desde donde ejecutes `calendario`:
 
 **Fotos del mes** (nombre debe contener el mes en español):
 ```
@@ -38,33 +42,6 @@ Enero2.png                    → foto extra para collage
 05-01.png   → 5 de enero
 14-02.jpg   → 14 de febrero
 25-07.png   → 25 de julio
-```
-
-## Ejecutar
-
-```bash
-cd /ruta/con/tus/fotos
-
-# Generar calendario.html
-python3 calendario.py
-
-# Con PDF (requiere weasyprint)
-python3 calendario.py --pdf
-
-# Otro año
-python3 calendario.py --year 2028
-
-# Nombre personalizado
-python3 calendario.py --output vacaciones_2027
-
-# Tema
-python3 calendario.py --theme clásico     # Azul (como la referencia)
-python3 calendario.py --theme moderno     # Violeta oscuro
-python3 calendario.py --theme natural     # Verde sepia
-python3 calendario.py --theme minimal     # Blanco y negro
-
-# Solo listar imágenes
-python3 calendario.py --dry-run
 ```
 
 ## Imprimir
@@ -87,10 +64,16 @@ python3 calendario.py --dry-run
 | `natural` | Verde bosque `#3e5f3e` | Cálido, orgánico |
 | `minimal` | Negro `#111111` | Limpio, editorial |
 
+## Uso local (sin Docker)
+
+```bash
+python3 calendario.py --year 2027 --theme clásico
+```
+
 ## Estructura del calendario
 
 Cada tarjeta de mes contiene:
-1. **Collage de fotos**: Mosaico de 3×2 (foto principal grande a la izquierda + hasta 5 fotos pequeñas a la derecha)
+1. **Collage de fotos**: Mosaico de 3×2 (foto principal grande + hasta 5 fotos extra)
 2. **Título**: Nombre del mes grande + año, centrado
 3. **Nombres de días**: Lun-Dom en mayúsculas pequeñas
-4. **Grid**: 5 filas × 7 columnas con bordes finos, números a la derecha
+4. **Grid**: 5 filas × 7 columnas con bordes finos, fin de semana en rojo

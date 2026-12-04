@@ -566,8 +566,8 @@ Organización de fotos:
                         help="Generar PDF además de HTML (requiere weasyprint)")
     parser.add_argument("--theme", choices=sorted(THEMES.keys()), default=DEFAULT_THEME,
                         help=f"Tema de colores (default: {DEFAULT_THEME})")
-    parser.add_argument("--dir", type=str, default=None,
-                        help="Directorio de imágenes (default: directorio actual)")
+    parser.add_argument("--dir", type=str, default="/data",
+                        help="Directorio de imágenes (default: /data del contenedor, o carpeta actual con python3)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Solo listar imágenes, no generar archivo")
 
