@@ -8,7 +8,7 @@ Escanea la carpeta actual buscando:
 
 Genera:
   - calendario.html    (12 páginas A3 vertical, una por mes)
-  - calendario.pdf     (si está instalado weasyprint)
+  -> Imprimir desde el navegador: Ctrl+P → Guardar como PDF
 
 Uso:
     cd /ruta/con/fotos
@@ -440,23 +440,6 @@ def generate_html(month_main: dict, day_images: dict,
 
 
 # ---------------------------------------------------------------------------
-# PDF conversion
-# ---------------------------------------------------------------------------
-def generate_pdf(html_path: str, output_path: str) -> bool:
-    """Convert HTML to PDF using weasyprint."""
-    try:
-        from weasyprint import HTML
-    except ImportError:
-        print("⚠  weasyprint no está instalado. Instalando...")
-        import subprocess
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "weasyprint"])
-        from weasyprint import HTML
-
-    HTML(filename=html_path).write_pdf(output_path)
-    return True
-
-
-# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 def main():
@@ -466,7 +449,6 @@ def main():
         epilog="""
 Ejemplos:
   python3 calendario.py                        # Genera calendario.html
-  python3 calendario.py --pdf                  # HTML + PDF
   python3 calendario.py --year 2027            # Año 2027
   python3 calendario.py --output mi_cal        # Salida: mi_cal.html
   python3 calendario.py --theme clásico        # Azul (como la referencia)
@@ -478,14 +460,16 @@ Organización de fotos:
   Enero.jpg, Febrero.png, ...          → foto del mes
   Mis vacaciones Enero.jpg             → se usa (la primera que coincida exacto)
   05-01.png, 14-02.jpg, ...            → fotos de cumpleaños/eventos
+
+Imprimir:
+  Abre calendario.html en el navegador → Ctrl+P → Guardar como PDF
+  Papel: A3, Vertical, Márgenes mínimos, Gráficos de fondo: ON
         """,
     )
     parser.add_argument("--year", type=int, default=datetime.date.today().year,
                         help="Año del calendario (default: año actual)")
     parser.add_argument("--output", type=str, default=None,
                         help="Nombre base de salida (default: calendario)")
-    parser.add_argument("--pdf", action="store_true",
-                        help="Generar PDF además de HTML (requiere weasyprint)")
     parser.add_argument("--theme", choices=sorted(THEMES.keys()), default=DEFAULT_THEME,
                         help=f"Tema de colores (default: {DEFAULT_THEME})")
     parser.add_argument("--dir", type=str, default="/data",
@@ -539,17 +523,6 @@ Organización de fotos:
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(html_content)
     print(f"\n✅ {html_path}")
-
-    if args.pdf:
-        pdf_path = os.path.join(work_dir, f"{base_name}.pdf")
-        try:
-            generate_pdf(html_path, pdf_path)
-            print(f"✅ {pdf_path}")
-        except ImportError:
-            print("⚠  weasyprint no disponible. Imprime desde el navegador (Ctrl+P → Guardar como PDF).")
-        except Exception as e:
-            print(f"⚠  Error PDF: {e}")
-            print("   Imprime desde el navegador (Ctrl+P → Guardar como PDF).")
 
 
 if __name__ == "__main__":
