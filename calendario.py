@@ -330,17 +330,24 @@ def generate_html(month_main: dict, day_images: dict,
     }}
 
     /* === Foto de cabecera (una sola) === */
+    .month-photo img {{
+        max-width: 100%;
+        max-height: 100mm;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        display: block;
+        margin: 0 auto;
+    }}
+
     .month-photo {{
         width: 100%;
         flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
         background: {t['day_bg']};
-    }}
-
-    .month-photo img {{
-        width: 100%;
-        height: 100mm;
-        object-fit: cover;
-        display: block;
     }}
 
     .month-photo-placeholder {{
