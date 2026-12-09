@@ -426,7 +426,7 @@ def generate_html(month_main: dict, day_images: dict,
     }}
 
     .dcell {{
-        flex: 1;
+        flex: 0 0 calc(100% / 7);
         padding: 0;
         border: 0.2pt solid {t['grid_border']};
         min-height: 0;
@@ -434,6 +434,7 @@ def generate_html(month_main: dict, day_images: dict,
         align-items: center;
         justify-content: center;
         min-width: 0;
+        box-sizing: border-box;
     }}
 
     .dcell.empty {{
