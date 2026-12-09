@@ -268,7 +268,7 @@ def generate_html(month_main: dict, day_images: dict,
 
     .page {{
         width: 100%;
-        height: 100%;
+        height: 285mm;
         page-break-after: always;
         display: flex;
         flex-direction: column;
@@ -287,14 +287,14 @@ def generate_html(month_main: dict, day_images: dict,
 
     .month-photo img {{
         width: 100%;
-        height: 110mm;
+        height: 100mm;
         object-fit: cover;
         display: block;
     }}
 
     .month-photo-placeholder {{
         width: 100%;
-        height: 110mm;
+        height: 100mm;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -356,6 +356,7 @@ def generate_html(month_main: dict, day_images: dict,
         grid-template-rows: repeat(5, 1fr);
         gap: 0;
         flex: 1;
+        height: 100%;
     }}
 
     .drow {{
@@ -369,6 +370,7 @@ def generate_html(month_main: dict, day_images: dict,
         display: flex;
         align-items: center;
         justify-content: center;
+        height: 100%;
     }}
 
     .dcell.empty {{
