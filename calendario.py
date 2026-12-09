@@ -122,6 +122,20 @@ def scan_images(directory: str, year: int):
             day_images[(day, month_num)] = full
             continue
 
+        # Fallback: check for DD-MM.ext pattern (old format)
+        parts = name.lower().split(".")
+        base_no_ext = ".".join(parts[:-1]) if len(parts) > 1 else name.lower()
+        if "-" in base_no_ext:
+            day_part, month_part = base_no_ext.rsplit("-", 1)
+            try:
+                day = int(day_part)
+                month_num = int(month_part)
+                if 1 <= day <= 31 and 1 <= month_num <= 12:
+                    day_images[(day, month_num)] = full
+                    continue
+            except ValueError:
+                pass
+
         # If it's a month photo
         if mes:
             name_lower = name.lower().split(".")[0] if "." in name.lower() else name.lower()
