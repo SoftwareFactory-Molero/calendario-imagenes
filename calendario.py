@@ -223,9 +223,9 @@ def generate_html(month_main: dict, day_images: dict,
                             src, _ = img_data
                             week_cells += f'<div class="dcell has-img{weekend_class}"><div class="day-photo"><img src="{src}" alt="Día {day}"></div><span class="day-number">{day}</span></div>'
                         else:
-                            week_cells += f'<div class="dcell{weekend_class}"><span class="day-number">{day}</span></div>'
+                            week_cells += f'<div class="dcell plain{weekend_class}"><span class="day-number">{day}</span></div>'
                     else:
-                        week_cells += f'<div class="dcell{weekend_class}"><span class="day-number">{day}</span></div>'
+                        week_cells += f'<div class="dcell plain{weekend_class}"><span class="day-number">{day}</span></div>'
             day_rows += f'<div class="drow">{week_cells}</div>\n'
 
         months_html += f"""
@@ -318,17 +318,17 @@ def generate_html(month_main: dict, day_images: dict,
 
     .month-name {{
         font-family: {t['font_title']};
-        font-size: 16pt;
-        font-weight: 800;
+        font-size: 22pt;
+        font-weight: 900;
         color: {t['title_color']};
-        letter-spacing: 1.5pt;
+        letter-spacing: 2pt;
         text-transform: uppercase;
     }}
 
     .month-year {{
         font-family: {t['font_title']};
-        font-size: 16pt;
-        font-weight: 300;
+        font-size: 22pt;
+        font-weight: 400;
         color: {t['title_year']};
     }}
 
@@ -365,12 +365,8 @@ def generate_html(month_main: dict, day_images: dict,
 
     .dcell {{
         padding: 1mm;
-        display: flex;
-        align-items: flex-start;
-        justify-content: flex-start;
         border: 0.2pt solid {t['grid_border']};
         min-height: 0;
-        gap: 1mm;
     }}
 
     .dcell.empty {{
@@ -379,42 +375,56 @@ def generate_html(month_main: dict, day_images: dict,
         padding: 0;
     }}
 
+    /* Días normales: centrados, grandes, negrita */
+    .dcell.plain {{
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }}
+
+    .dcell.plain .day-number {{
+        font-size: 20pt;
+        font-weight: 800;
+        color: {t['day_normal']};
+    }}
+
+    .dcell.plain.weekend .day-number {{
+        color: {t['day_weekend']};
+    }}
+
+    /* Días con foto: foto izquierda, número derecha */
     .dcell.has-img {{
         flex-direction: row;
         align-items: stretch;
-        gap: 1.5mm;
-        padding: 1.5mm;
+        padding: 2mm;
+        gap: 2mm;
     }}
 
-    .day-photo {{
-        width: 14mm;
-        height: 14mm;
+    .dcell.has-img .day-photo {{
+        width: 18mm;
+        height: 18mm;
         flex-shrink: 0;
-        border-radius: 1mm;
+        border-radius: 2mm;
         overflow: hidden;
-        border: 0.2mm solid rgba(0,0,0,0.1);
+        border: 0.3mm solid rgba(0,0,0,0.1);
     }}
 
-    .day-photo img {{
+    .dcell.has-img .day-photo img {{
         width: 100%;
         height: 100%;
         object-fit: cover;
         display: block;
     }}
 
-    .day-number {{
-        font-size: 11pt;
-        font-weight: 500;
+    .dcell.has-img .day-number {{
+        font-size: 18pt;
+        font-weight: 800;
         color: {t['day_normal']};
         padding: 2mm 0 0 1mm;
-        align-self: flex-start;
+        align-self: center;
     }}
 
-    .dcell.weekend {{
-        color: {t['day_weekend']};
-    }}
-
-    .dcell.weekend .day-number {{
+    .dcell.has-img.weekend .day-number {{
         color: {t['day_weekend']};
     }}
 
