@@ -3,8 +3,8 @@
 calendario-imagenes — Genera un calendario A3 imprimible (12 páginas, 1 mes/página).
 
 Escanea la carpeta actual buscando:
-  - Fotos de mes:        Enero.jpg, Febrero.png, ... (una foto por mes)
-  - Fotos de día/especial: 22-01.png (22 de enero), 15-07.jpg (15 de julio), ...
+  - Fotos de mes:        Enero.jpg, 1. Enero.jpg, Mis vacaciones Enero.png
+  - Fotos de día/especial: 22-01.png, 8. 17 marzo.png, 14. 25 julio.jpg
 
 Genera:
   - calendario.html    (12 páginas A3 vertical, una por mes)
@@ -51,16 +51,45 @@ def _valid_img_ext(path: str) -> bool:
     return ext.lower() in IMAGEN_EXTS
 
 
-def _month_from_name(name: str) -> str | None:
-    """Check if filename contains a month name (case-insensitive). Return month name or None."""
+def _month_from_name(name: str) -> tuple[str | None, tuple[int, int] | None]:
+    """Check if filename contains a month name (case-insensitive).
+    Returns (month_name_or_None, day_month_tuple_or_None).
+
+    Supported patterns:
+      - Month photos: "Enero.jpg", "1. Enero.jpg", "Mis vacaciones Enero.png"
+      - Day photos: "05-01.png", "8. 17 marzo.png", "14. 25 julio.jpg"
+    """
     name_lower = name.lower()
     _, ext = os.path.splitext(name_lower)
     if ext:
         name_lower = name_lower[: -len(ext)]
+
+    day_month = None
+    # Check for "DD mes" pattern (day photos): "17 marzo", "25 julio"
+    for i, ml in enumerate(MESES_LOWER):
+        pattern = f" {ml}"
+        if pattern in name_lower:
+            idx = name_lower.index(pattern)
+            before = name_lower[:idx].strip()
+            # Extract DD from before (could be "8. 17" or "17")
+            # Split by dot or space
+            for part in before.replace(".", " ").split():
+                try:
+                    day = int(part)
+                    if 1 <= day <= 31:
+                        day_month = (day, i + 1)
+                        break
+                except ValueError:
+                    continue
+            if day_month:
+                return (None, day_month)
+
+    # Check for month name in filename (month photos)
     for i, ml in enumerate(MESES_LOWER):
         if ml in name_lower:
-            return MESES[i]
-    return None
+            return (MESES[i], None)
+
+    return (None, None)
 
 
 def scan_images(directory: str, year: int):
@@ -77,26 +106,21 @@ def scan_images(directory: str, year: int):
             continue
         full = os.path.join(directory, name)
 
-        # Check day images: DD-MM.ext
-        parts = name.lower().split(".")
-        base_no_ext = ".".join(parts[:-1]) if len(parts) > 1 else name.lower()
-        if "-" in base_no_ext:
-            day_part, month_part = base_no_ext.rsplit("-", 1)
-            try:
-                day = int(day_part)
-                month_num = int(month_part)
-                if 1 <= day <= 31 and 1 <= month_num <= 12:
-                    day_images[(day, month_num)] = full
-                    continue
-            except ValueError:
-                pass
+        mes, day_month = _month_from_name(name)
 
-        # Check month images
-        mes = _month_from_name(name)
+        # If it's a day photo (DD mes pattern)
+        if day_month:
+            day, month_num = day_month
+            day_images[(day, month_num)] = full
+            continue
+
+        # If it's a month photo
         if mes:
             name_lower = name.lower().split(".")[0] if "." in name.lower() else name.lower()
+            # Exact match: "Enero.jpg"
             if name_lower == mes.lower():
                 month_main[mes] = full
+            # Contains match: "1. Enero.jpg", "Mis vacaciones Enero.png"
             elif mes not in month_main:
                 month_main[mes] = full
 
@@ -477,9 +501,8 @@ Ejemplos:
   python3 calendario.py --theme minimal        # Blanco y negro
 
 Organización de fotos:
-  Enero.jpg, Febrero.png, ...          → foto del mes
-  Mis vacaciones Enero.jpg             → se usa (la primera que coincida exacto)
-  05-01.png, 14-02.jpg, ...            → fotos de cumpleaños/eventos
+  Enero.jpg, 1. Enero.jpg, Vacaciones Enero.png  → foto del mes
+  05-01.png, 14. 25 julio.jpg, 8. 17 marzo.png   → fotos cumpleaños/eventos
 
 Imprimir:
   Abre calendario.html en el navegador → Ctrl+P → Guardar como PDF
