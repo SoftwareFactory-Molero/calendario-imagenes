@@ -249,7 +249,12 @@ def generate_html(month_main: dict, day_images: dict,
     # Full CSS
     css = f"""
     @page {{
-        size: A3 portrait;
+        size: 297mm 420mm portrait;
+        margin: 6mm 8mm;
+    }}
+
+    @page :first {{
+        size: 297mm 420mm portrait;
         margin: 6mm 8mm;
     }}
 
