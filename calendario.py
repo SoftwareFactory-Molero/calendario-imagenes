@@ -58,6 +58,7 @@ def _month_from_name(name: str) -> tuple[str | None, tuple[int, int] | None]:
     Supported patterns:
       - Month photos: "Enero.jpg", "1. Enero.jpg", "Mis vacaciones Enero.png"
       - Day photos: "05-01.png", "8. 17 marzo.png", "14. 25 julio.jpg"
+        (Day photos need 2 numbers before the month: "N. DD mes")
     """
     name_lower = name.lower()
     _, ext = os.path.splitext(name_lower)
@@ -66,23 +67,30 @@ def _month_from_name(name: str) -> tuple[str | None, tuple[int, int] | None]:
 
     day_month = None
     # Check for "DD mes" pattern (day photos): "17 marzo", "25 julio"
+    # Only match if there are 2+ numbers before the month (e.g. "8. 17 marzo")
     for i, ml in enumerate(MESES_LOWER):
         pattern = f" {ml}"
         if pattern in name_lower:
             idx = name_lower.index(pattern)
             before = name_lower[:idx].strip()
-            # Extract DD from before (could be "8. 17" or "17")
             # Split by dot or space
-            for part in before.replace(".", " ").split():
+            parts = before.replace(".", " ").split()
+            day_parts = []
+            for part in parts:
                 try:
                     day = int(part)
                     if 1 <= day <= 31:
-                        day_month = (day, i + 1)
-                        break
+                        day_parts.append(day)
                 except ValueError:
                     continue
-            if day_month:
-                return (None, day_month)
+            # Only match as day photo if 2+ numbers (e.g. "8. 17")
+            # If 1 number only (e.g. "1. Enero") → it's a month photo
+            if len(day_parts) >= 2:
+                day_month = (day_parts[-1], i + 1)
+                break
+
+    if day_month:
+        return (None, day_month)
 
     # Check for month name in filename (month photos)
     for i, ml in enumerate(MESES_LOWER):
