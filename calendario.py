@@ -391,44 +391,49 @@ def generate_html(month_main: dict, day_images: dict,
 
     /* === Nombres de días === */
     .day-names {{
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 0;
+        display: flex;
+        flex-direction: row;
         padding: 1mm 1mm 0.5mm;
         border-bottom: 0.3pt solid {t['grid_border']};
+        width: 100%;
     }}
 
     .dn {{
+        flex: 1;
         text-align: center;
         font-size: 5pt;
         font-weight: 600;
         color: {t['title_color']};
         text-transform: uppercase;
         letter-spacing: 0.3pt;
+        padding: 0;
     }}
 
     /* === Grid del calendario === */
     .calendar-grid {{
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        grid-template-rows: repeat(5, 1fr);
+        display: flex;
+        flex-direction: column;
         gap: 0;
         flex: 1;
         height: 100%;
     }}
 
     .drow {{
-        display: contents;
+        display: flex;
+        flex-direction: row;
+        width: 100%;
+        flex: 1;
     }}
 
     .dcell {{
+        flex: 1;
         padding: 0;
         border: 0.2pt solid {t['grid_border']};
         min-height: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 100%;
+        min-width: 0;
     }}
 
     .dcell.empty {{
