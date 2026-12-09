@@ -268,11 +268,10 @@ def generate_html(month_main: dict, day_images: dict,
 
     .page {{
         width: 100%;
-        height: 100vh;
+        height: 100%;
         page-break-after: always;
         display: flex;
         flex-direction: column;
-        overflow: hidden;
     }}
 
     .page:last-child {{
@@ -364,9 +363,12 @@ def generate_html(month_main: dict, day_images: dict,
     }}
 
     .dcell {{
-        padding: 1mm;
+        padding: 0;
         border: 0.2pt solid {t['grid_border']};
         min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }}
 
     .dcell.empty {{
@@ -375,7 +377,7 @@ def generate_html(month_main: dict, day_images: dict,
         padding: 0;
     }}
 
-    /* Días normales: centrados, grandes, negrita */
+    /* Días normales: centrados, grandes, negrita, rellenan todo */
     .dcell.plain {{
         display: flex;
         align-items: center;
@@ -383,26 +385,39 @@ def generate_html(month_main: dict, day_images: dict,
     }}
 
     .dcell.plain .day-number {{
-        font-size: 20pt;
+        font-size: 26pt;
         font-weight: 800;
         color: {t['day_normal']};
+        line-height: 1;
     }}
 
     .dcell.plain.weekend .day-number {{
         color: {t['day_weekend']};
     }}
 
-    /* Días con foto: foto izquierda, número derecha */
+    /* Días con foto: número izquierda, foto derecha (50/50) */
     .dcell.has-img {{
         flex-direction: row;
-        align-items: stretch;
-        padding: 2mm;
-        gap: 2mm;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 1mm;
+    }}
+
+    .dcell.has-img .day-number {{
+        font-size: 24pt;
+        font-weight: 800;
+        color: {t['day_normal']};
+        padding: 0 1mm 0 0;
+        line-height: 1;
+    }}
+
+    .dcell.has-img.weekend .day-number {{
+        color: {t['day_weekend']};
     }}
 
     .dcell.has-img .day-photo {{
-        width: 18mm;
-        height: 18mm;
+        width: 22mm;
+        height: 22mm;
         flex-shrink: 0;
         border-radius: 2mm;
         overflow: hidden;
@@ -414,18 +429,6 @@ def generate_html(month_main: dict, day_images: dict,
         height: 100%;
         object-fit: cover;
         display: block;
-    }}
-
-    .dcell.has-img .day-number {{
-        font-size: 18pt;
-        font-weight: 800;
-        color: {t['day_normal']};
-        padding: 2mm 0 0 1mm;
-        align-self: center;
-    }}
-
-    .dcell.has-img.weekend .day-number {{
-        color: {t['day_weekend']};
     }}
 
     /* === Print overrides === */
