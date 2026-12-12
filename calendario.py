@@ -503,286 +503,141 @@ def generate_html(month_main: dict, day_images: dict,
 
 def generate_pdf(month_main: dict, day_images: dict,
                  year: int, theme_name: str = "clásico") -> str:
-    """Generate PDF directly using WeasyPrint with file-based images."""
+    """Generate PDF directly using ReportLab (pure Python, no system deps)."""
     try:
-        from weasyprint import HTML, CSS
+        from reportlab.lib.pagesizes import A3
+        from reportlab.pdfgen import canvas as rl_canvas
+        from reportlab.lib.units import mm
+        from reportlab.lib.colors import HexColor
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        from reportlab.lib.utils import ImageReader
     except ImportError:
-        print("⚠  WeasyPrint no está instalado. Instalando...")
+        print("⚠  ReportLab no está instalado. Instalando...")
         try:
             import subprocess
-            subprocess.check_call([sys.executable, "-m", "pip", "install", "weasyprint"])
-            from weasyprint import HTML, CSS
-        except Exception as e:
-            print(f"❌ No se pudo instalar WeasyPrint: {e}")
-            print("   Instala: pip install weasyprint")
-            print("   Luego vuelve a ejecutar con --pdf")
-            sys.exit(1)
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "reportlab"])
+        except Exception:
+            pass
+        from reportlab.lib.pagesizes import A3
+        from reportlab.pdfgen import canvas as rl_canvas
+        from reportlab.lib.units import mm
+        from reportlab.lib.colors import HexColor
+        from reportlab.lib.utils import ImageReader
 
     theme = THEMES[theme_name]
-    t = theme
 
-    # Copy images to temp dir for file references
-    tmp_dir = tempfile.mkdtemp(prefix="cal_pdf_")
-    try:
-        day_img_paths = _copy_images_to_dir(day_images, tmp_dir)
-        month_img_paths = {}
-        for m in MESES:
-            if m in month_main:
-                month_img_paths[m] = os.path.join(tmp_dir, f"month_{m.lower()}.jpg")
-                shutil.copy2(month_main[m], month_img_paths[m])
-    except Exception as e:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-        raise e
+    # Page dimensions (A3 portrait minus margins)
+    page_w, page_h = A3  # 297mm x 420mm
+    margin_l = 7 * mm
+    margin_r = 7 * mm
+    margin_t = 6 * mm
+    margin_b = 6 * mm
+    usable_w = page_w - margin_l - margin_r
+    usable_h = page_h - margin_t - margin_b
 
-    months_html = ""
+    # Layout constants
+    header_h = 100 * mm
+    title_h = 10 * mm
+    daynames_h = 3 * mm
+    grid_h = usable_h - header_h - title_h - daynames_h
+    row_h = grid_h / 6  # Always 6 rows
+    col_w = usable_w / 7
+
+    # Colors
+    title_color = HexColor(theme['title_color'])
+    day_normal = HexColor(theme['day_normal'])
+    day_weekend = HexColor(theme['day_weekend'])
+    border_color = HexColor(theme['grid_border'])
+
+    # Determine output path: same directory as first image
+    base_dir = os.path.dirname(list(month_main.values())[0]) if month_main else os.path.abspath(".")
+    pdf_path = os.path.join(base_dir, "calendario.pdf")
+
+    c = rl_canvas.Canvas(pdf_path, pagesize=A3)
+
     for mi in range(12):
         month_name = MESES[mi]
         month_num = mi + 1
         grid = get_month_days(year, month_num)
 
-        header_html = ""
-        if month_name in month_img_paths:
-            header_html = f'<img src="{month_img_paths[month_name]}" alt="{month_name}">'
+        # --- Header photo ---
+        if month_name in month_main:
+            img_path = month_main[month_name]
+            img_w = 250 * mm
+            img_h = 90 * mm
+            img_x = margin_l + (usable_w - img_w) / 2
+            img_y = margin_t + page_h - margin_t - img_h
+            try:
+                c.drawImage(img_path, img_x, img_y, width=img_w, height=img_h, mask='auto', preserveAspectRatio='xMidYMid meet')
+            except Exception:
+                pass
 
-        day_rows = ""
-        for week in grid:
-            week_cells = ""
+        # --- Title ---
+        c.setFont("Helvetica-Bold", 20)
+        c.setFillColor(title_color)
+        tw = c.stringWidth(month_name, "Helvetica-Bold", 20)
+        c.drawString(margin_l + (usable_w - tw) / 2, margin_t + page_h - margin_t - header_h - title_h + 4 * mm, month_name.upper())
+        c.setFont("Helvetica", 20)
+        tw2 = c.string_year if hasattr(c, 'string_year') else c.stringWidth(str(year), "Helvetica", 20)
+        c.drawString(margin_l + (usable_w - tw2) / 2 + tw + 5, margin_t + page_h - margin_t - header_h - title_h + 3 * mm, str(year))
+
+        # --- Day names ---
+        c.setFont("Helvetica-Bold", 5)
+        c.setFillColor(title_color)
+        for di, dn in enumerate(DIAS_SEMANA):
+            x = margin_l + di * col_w
+            c.drawString(x + col_w / 2 - c.stringWidth(dn, "Helvetica-Bold", 5) / 2,
+                         margin_t + page_h - margin_t - header_h - title_h - daynames_h + 2 * mm, dn)
+
+        # --- Grid borders (top) ---
+        c.setStrokeColor(border_color)
+        c.setLineWidth(0.25)
+        top_y = margin_t + page_h - margin_t - header_h - title_h - daynames_h
+        c.line(margin_l, top_y, margin_l + usable_w, top_y)
+
+        # --- Draw cells ---
+        for week_idx, week in enumerate(grid):
             for day_idx, day in enumerate(week):
-                if day is None:
-                    week_cells += '<div class="dcell empty"></div>'
-                else:
-                    is_weekend = day_idx >= 5
-                    wc = ' weekend' if is_weekend else ''
-                    if (day, month_num) in day_img_paths:
-                        img_path = day_img_paths[(day, month_num)]
-                        week_cells += (
-                            f'<div class="dcell has-img{wc}">'
-                            f'<span class="day-number">{day}</span>'
-                            f'<div class="day-photo"><img src="{img_path}" alt="Día {day}"></div>'
-                            f'</div>'
-                        )
+                x = margin_l + day_idx * col_w
+                y = margin_t + page_h - margin_t - header_h - title_h - daynames_h - (week_idx + 1) * row_h
+
+                is_empty = day is None
+                is_weekend = day_idx >= 5
+                has_photo = not is_empty and (day, month_num) in day_images
+
+                # Cell border
+                c.setStrokeColor(border_color)
+                c.setLineWidth(0.25)
+                c.rect(x, y, col_w, row_h, fill=0, stroke=1)
+
+                if not is_empty:
+                    if has_photo:
+                        # Photo on left, number on right
+                        try:
+                            photo_w = 14 * mm
+                            photo_h = 14 * mm
+                            photo_x = x + col_w - photo_w - 1 * mm
+                            photo_y = y + (row_h - photo_h) / 2
+                            c.drawImage(day_images[(day, month_num)], photo_x, photo_y,
+                                       width=photo_w, height=photo_h, mask='auto', preserveAspectRatio='xMidYMid meet')
+                        except Exception:
+                            pass
+                        # Day number
+                        c.setFont("Helvetica-Bold", 18)
+                        c.setFillColor(day_weekend if is_weekend else day_normal)
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 18)
+                        c.drawString(x + 1 * mm, y + (row_h - 14 * mm) / 2 + 2 * mm, str(day))
                     else:
-                        week_cells += f'<div class="dcell plain{wc}"><span class="day-number">{day}</span></div>'
-            day_rows += f'<div class="drow">{week_cells}</div>\n'
+                        # Just number centered
+                        c.setFont("Helvetica-Bold", 24)
+                        c.setFillColor(day_weekend if is_weekend else day_normal)
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 24)
+                        c.drawString(x + col_w / 2 - num_w / 2, y + row_h / 2 + 8 * mm, str(day))
 
-        months_html += f"""
-        <div class="page">
-            <div class="month-photo">{header_html}</div>
-            <div class="month-title">
-                <span class="month-name">{month_name}</span>
-                <span class="month-year">{year}</span>
-            </div>
-            <div class="day-names">
-                {' '.join(f'<div class="dn">{dn}</div>' for dn in DIAS_SEMANA)}
-            </div>
-            <div class="calendar-grid">
-                {day_rows}
-            </div>
-        </div>
-        """
+        c.showPage()
 
-    css = f"""
-    @page {{
-        size: 297mm 420mm portrait;
-        margin: 5mm 7mm;
-        @bottom {{
-            content: none;
-        }}
-    }}
-
-    @page :first {{
-        size: 297mm 420mm portrait;
-        margin: 5mm 7mm;
-    }}
-
-    * {{
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-    }}
-
-    body {{
-        font-family: {t['font']};
-        background: white;
-        overflow: hidden;
-    }}
-
-    .page {{
-        width: 100%;
-        height: 278mm;
-        page-break-after: always;
-        display: flex;
-        flex-direction: column;
-        position: relative;
-    }}
-    .page:last-child {{
-        page-break-after: avoid;
-    }}
-
-    .month-photo {{
-        width: 100%;
-        height: 100mm;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        background: {t['day_bg']};
-        border-bottom: 0.5mm solid {t['grid_border']};
-    }}
-    .month-photo img {{
-        max-width: 100%;
-        max-height: 100%;
-        width: auto;
-        height: auto;
-        object-fit: contain;
-        display: block;
-    }}
-
-    .month-title {{
-        text-align: center;
-        padding: 1mm 2mm 0.5mm;
-        display: flex;
-        align-items: baseline;
-        justify-content: center;
-        gap: 4pt;
-    }}
-    .month-name {{
-        font-family: {t['font_title']};
-        font-size: 24pt;
-        font-weight: 900;
-        color: {t['title_color']};
-        text-transform: uppercase;
-        letter-spacing: 2pt;
-    }}
-    .month-year {{
-        font-family: {t['font_title']};
-        font-size: 24pt;
-        font-weight: 400;
-        color: {t['title_year']};
-    }}
-
-    .day-names {{
-        display: flex;
-        flex-direction: row;
-        width: 100%;
-        padding: 0;
-        margin: 0;
-    }}
-    .dn {{
-        flex: 0 0 calc(100% / 7);
-        text-align: center;
-        font-size: 5pt;
-        font-weight: 700;
-        color: {t['title_color']};
-        text-transform: uppercase;
-        border-bottom: 0.3pt solid {t['grid_border']};
-        padding: 0.5mm 0;
-    }}
-
-    .calendar-grid {{
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        flex: 1;
-    }}
-
-    .drow {{
-        display: flex;
-        flex-direction: row;
-        width: 100%;
-        flex: 1;
-    }}
-
-    .dcell {{
-        flex: 0 0 calc(100% / 7);
-        padding: 0;
-        border: 0.25pt solid {t['grid_border']};
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        min-width: 0;
-        box-sizing: border-box;
-    }}
-    .dcell.empty {{
-        border: none;
-        background: transparent;
-    }}
-
-    .dcell.plain {{
-        align-items: center;
-        justify-content: center;
-    }}
-    .dcell.plain .day-number {{
-        font-size: 28pt;
-        font-weight: 800;
-        color: {t['day_normal']};
-        line-height: 1;
-    }}
-    .dcell.plain.weekend .day-number {{
-        color: {t['day_weekend']};
-    }}
-
-    .dcell.has-img {{
-        flex-direction: row;
-        align-items: center;
-        justify-content: center;
-        padding: 1mm;
-        gap: 0.5mm;
-    }}
-    .dcell.has-img .day-number {{
-        font-size: 22pt;
-        font-weight: 800;
-        color: {t['day_normal']};
-        line-height: 1;
-        flex-shrink: 0;
-        text-align: center;
-        min-width: 0;
-        max-width: 30%;
-        word-break: break-all;
-    }}
-    .dcell.has-img.weekend .day-number {{
-        color: {t['day_weekend']};
-    }}
-    .dcell.has-img .day-photo {{
-        width: 16mm;
-        height: 16mm;
-        flex-shrink: 0;
-        border-radius: 2mm;
-        overflow: hidden;
-        border: 0.3mm solid rgba(0,0,0,0.1);
-    }}
-    .dcell.has-img .day-photo img {{
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-    }}
-    """
-
-    html_content = f"""<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Calendario {year}</title>
-    <style>
-{css}
-    </style>
-</head>
-<body>
-    {months_html}
-</body>
-</html>"""
-
-    pdf_path = os.path.join(os.path.dirname(month_main.get('Enero', '.')) or '.', "calendario.pdf")
-    if os.path.exists(month_main.get('Enero', '.')):
-        pdf_path = os.path.join(os.path.dirname(month_main['Enero']), "calendario.pdf")
-
-    from weasyprint import HTML
-    html_obj = HTML(string=html_content)
-    html_obj.write_pdf(pdf_path)
-    shutil.rmtree(tmp_dir, ignore_errors=True)
+    c.save()
     return pdf_path
 
 
