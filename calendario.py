@@ -153,13 +153,17 @@ def scan_images(directory: str, year: int):
 
     return month_main, day_images
 def get_month_days(year: int, month: int) -> list[list[int | None]]:
-    """Return a list of weeks, each week is a list of 7 days (Mon-Sun).
+    """Return a list of exactly 6 weeks, each week is a list of 7 days (Mon-Sun).
 
-    None means empty cell (day outside the month).
+    None means empty cell (day outside the month or padding row).
+    Always returns 6 rows to keep uniform cell sizes across all months.
     """
     import calendar
     cal = calendar.Calendar(firstweekday=0)  # Monday
     weeks = cal.monthdayscalendar(year, month)
+    # Pad to always 6 rows
+    while len(weeks) < 6:
+        weeks.append([0] * 7)
     return [[None if d == 0 else d for d in week] for week in weeks]
 
 
