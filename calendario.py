@@ -66,8 +66,9 @@ def _month_from_name(name: str) -> tuple[str | None, tuple[int, int] | None]:
         name_lower = name_lower[: -len(ext)]
 
     day_month = None
-    # Check for "DD mes" pattern (day photos): "17 marzo", "25 julio"
-    # Only match if there are 2+ numbers before the month (e.g. "8. 17 marzo")
+    # Check for "N. DD mes" pattern (day photos): "8. 17 marzo", "14. 25 julio"
+    # Also matches "32. 24 noviembre" where first number is just an ID
+    # Rule: if there are 2+ numbers before the month, the LAST valid one is the day
     for i, ml in enumerate(MESES_LOWER):
         pattern = f" {ml}"
         if pattern in name_lower:
@@ -83,10 +84,14 @@ def _month_from_name(name: str) -> tuple[str | None, tuple[int, int] | None]:
                         day_parts.append(day)
                 except ValueError:
                     continue
-            # Only match as day photo if 2+ numbers (e.g. "8. 17")
-            # If 1 number only (e.g. "1. Enero") → it's a month photo
-            if len(day_parts) >= 2:
-                day_month = (day_parts[-1], i + 1)
+            # Day photo if there are 2+ numbers before the month (e.g. "8. 17", "32. 24")
+            # The last valid number is the day
+            if len(parts) >= 2:
+                if day_parts:
+                    day_month = (day_parts[-1], i + 1)
+                else:
+                    # No valid day numbers, treat as month photo
+                    pass
                 break
 
     if day_month:
@@ -199,6 +204,16 @@ THEMES = {
         "day_weekend": "#666666",
         "day_bg": "#ffffff",
         "grid_border": "#d0d0d0",
+        "font": "'Helvetica Neue', 'Arial', sans-serif",
+        "font_title": "'Helvetica Neue', 'Arial Black', sans-serif",
+    },
+    "granate": {
+        "title_color": "#800020",
+        "title_year": "#a3334d",
+        "day_normal": "#1a1a1a",
+        "day_weekend": "#800020",
+        "day_bg": "#ffffff",
+        "grid_border": "#d4b0b8",
         "font": "'Helvetica Neue', 'Arial', sans-serif",
         "font_title": "'Helvetica Neue', 'Arial Black', sans-serif",
     },
@@ -482,8 +497,8 @@ def generate_html(month_main: dict, day_images: dict,
     }}
 
     .dcell.has-img .day-photo {{
-        width: 22mm;
-        height: 22mm;
+        width: 18mm;
+        height: 18mm;
         flex-shrink: 0;
         border-radius: 2mm;
         overflow: hidden;
