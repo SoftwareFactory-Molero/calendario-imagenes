@@ -527,7 +527,7 @@ def generate_pdf(month_main: dict, day_images: dict,
 
     theme = THEMES[theme_name]
 
-    # Page dimensions (A3 portrait minus margins)
+    # Page dimensions (A3 portrait)
     page_w, page_h = A3  # 297mm x 420mm
     margin_l = 7 * mm
     margin_r = 7 * mm
@@ -538,7 +538,7 @@ def generate_pdf(month_main: dict, day_images: dict,
 
     # Layout constants
     header_h = 100 * mm
-    title_h = 10 * mm
+    title_h = 18 * mm
     daynames_h = 3 * mm
     grid_h = usable_h - header_h - title_h - daynames_h
     row_h = grid_h / 6  # Always 6 rows
@@ -569,18 +569,18 @@ def generate_pdf(month_main: dict, day_images: dict,
             img_x = margin_l + (usable_w - img_w) / 2
             img_y = margin_t + page_h - margin_t - img_h
             try:
-                c.drawImage(img_path, img_x, img_y, width=img_w, height=img_h, mask='auto', preserveAspectRatio='xMidYMid meet')
+                c.drawImage(img_path, img_x, img_y, width=img_w, height=img_h, mask='auto')
             except Exception:
                 pass
 
-        # --- Title ---
-        c.setFont("Helvetica-Bold", 20)
+        # --- Title: month name big on left, year small on right ---
+        c.setFont("Helvetica-Bold", 36)
         c.setFillColor(title_color)
-        tw = c.stringWidth(month_name, "Helvetica-Bold", 20)
-        c.drawString(margin_l + (usable_w - tw) / 2, margin_t + page_h - margin_t - header_h - title_h + 4 * mm, month_name.upper())
-        c.setFont("Helvetica", 20)
-        tw2 = c.string_year if hasattr(c, 'string_year') else c.stringWidth(str(year), "Helvetica", 20)
-        c.drawString(margin_l + (usable_w - tw2) / 2 + tw + 5, margin_t + page_h - margin_t - header_h - title_h + 3 * mm, str(year))
+        tw = c.stringWidth(month_name, "Helvetica-Bold", 36)
+        tw_year = c.stringWidth(str(year), "Helvetica-Bold", 36)
+        # Month name left-aligned (almost full width), year right-aligned
+        c.drawString(margin_l + 3 * mm, margin_t + page_h - margin_t - header_h - title_h + 6 * mm, month_name.upper())
+        c.drawString(margin_l + usable_w - 3 * mm - tw_year, margin_t + page_h - margin_t - header_h - title_h + 6 * mm, str(year))
 
         # --- Day names ---
         c.setFont("Helvetica-Bold", 5)
@@ -597,10 +597,16 @@ def generate_pdf(month_main: dict, day_images: dict,
         c.line(margin_l, top_y, margin_l + usable_w, top_y)
 
         # --- Draw cells ---
+        # Collect only non-empty weeks, compute Y from real row index
+        real_row = 0
         for week_idx, week in enumerate(grid):
+            # Skip completely empty rows
+            if all(d is None for d in week):
+                continue
+
             for day_idx, day in enumerate(week):
                 x = margin_l + day_idx * col_w
-                y = margin_t + page_h - margin_t - header_h - title_h - daynames_h - (week_idx + 1) * row_h
+                y = margin_t + page_h - margin_t - header_h - title_h - daynames_h - (real_row + 1) * row_h
 
                 is_empty = day is None
                 is_weekend = day_idx >= 5
@@ -613,27 +619,35 @@ def generate_pdf(month_main: dict, day_images: dict,
 
                 if not is_empty:
                     if has_photo:
-                        # Photo on left, number on right
+                        # Photo on right half, number on left half
                         try:
-                            photo_w = 14 * mm
-                            photo_h = 14 * mm
-                            photo_x = x + col_w - photo_w - 1 * mm
+                            photo_w = col_w * 0.45
+                            photo_h = row_h * 0.7
+                            photo_x = x + col_w * 0.5 + 0.5 * mm
                             photo_y = y + (row_h - photo_h) / 2
                             c.drawImage(day_images[(day, month_num)], photo_x, photo_y,
-                                       width=photo_w, height=photo_h, mask='auto', preserveAspectRatio='xMidYMid meet')
+                                       width=photo_w, height=photo_h, mask='auto')
                         except Exception:
                             pass
-                        # Day number
-                        c.setFont("Helvetica-Bold", 18)
+                        # Day number on left half (centered in left half)
+                        c.setFont("Helvetica-Bold", 32)
                         c.setFillColor(day_weekend if is_weekend else day_normal)
-                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 18)
-                        c.drawString(x + 1 * mm, y + (row_h - 14 * mm) / 2 + 2 * mm, str(day))
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 32)
+                        num_h = row_h * 0.5
+                        num_x = x + (col_w * 0.45 - num_w) / 2
+                        num_y = y + (row_h - num_h) / 2 + num_h / 2
+                        c.drawString(num_x, num_y - num_h * 0.2, str(day))
                     else:
-                        # Just number centered
-                        c.setFont("Helvetica-Bold", 24)
+                        # Number centered in the whole cell (very large)
+                        c.setFont("Helvetica-Bold", 48)
                         c.setFillColor(day_weekend if is_weekend else day_normal)
-                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 24)
-                        c.drawString(x + col_w / 2 - num_w / 2, y + row_h / 2 + 8 * mm, str(day))
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 48)
+                        num_h = 42
+                        num_x = x + (col_w - num_w) / 2
+                        num_y = y + row_h / 2 + 14 * mm
+                        c.drawString(num_x, num_y, str(day))
+
+            real_row += 1
 
         c.showPage()
 
