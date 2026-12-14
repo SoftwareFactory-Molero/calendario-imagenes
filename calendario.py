@@ -573,25 +573,22 @@ def generate_pdf(month_main: dict, day_images: dict,
             except Exception:
                 pass
 
-        # --- Title: centered group (month + year) ---
+        # --- Title: single centered string "Enero 2027" ---
         c.setFont("Helvetica-Bold", 36)
         c.setFillColor(title_color)
-        tw = c.stringWidth(month_name, "Helvetica-Bold", 36)
-        tw_year = c.stringWidth(str(year), "Helvetica-Bold", 36)
-        gap = 8 * mm
-        total_w = tw + gap + tw_year
-        start_x = margin_l + (usable_w - total_w) / 2
-        y_title = margin_t + page_h - margin_t - header_h - title_h + 6 * mm
-        c.drawString(start_x, y_title, month_name.upper())
-        c.drawString(start_x + tw + gap, y_title, str(year))
+        title_text = f"{month_name} {year}"
+        tw = c.stringWidth(title_text, "Helvetica-Bold", 36)
+        title_y = margin_t + page_h - margin_t - header_h - title_h + 6 * mm
+        c.drawString(margin_l + (usable_w - tw) / 2, title_y, title_text)
 
         # --- Day names ---
         c.setFont("Helvetica-Bold", 7)
         c.setFillColor(title_color)
+        daynames_y = margin_t + page_h - margin_t - header_h - title_h - daynames_h + 2 * mm
         for di, dn in enumerate(DIAS_SEMANA):
             x = margin_l + di * col_w
-            c.drawString(x + col_w / 2 - c.stringWidth(dn, "Helvetica-Bold", 7) / 2,
-                         margin_t + page_h - margin_t - header_h - title_h - daynames_h + 2 * mm, dn)
+            dn_w = c.stringWidth(dn, "Helvetica-Bold", 7)
+            c.drawString(x + col_w / 2 - dn_w / 2, daynames_y, dn)
 
         # --- Grid borders (top) ---
         c.setStrokeColor(border_color)
@@ -621,33 +618,37 @@ def generate_pdf(month_main: dict, day_images: dict,
                 if not is_empty:
                     if has_photo:
                         # Layout: number lower-left (1/3 width), photo upper-right (2/3 width)
-                        left_third = col_w / 3
-                        # Number in lower-left
                         c.setFont("Helvetica-Bold", 32)
                         c.setFillColor(day_weekend if is_weekend else day_normal)
                         num_w = c.stringWidth(str(day), "Helvetica-Bold", 32)
-                        num_h_mm = 14
-                        num_x = x + (left_third - num_w) / 2
-                        num_y = y + row_h - 2 * mm
+                        # Center in left third of cell
+                        num_x = x + (col_w / 3 - num_w) / 2
+                        # Baseline: lower portion of cell, 7% from bottom
+                        fs = 32
+                        num_y = y + row_h * 0.07
                         c.drawString(num_x, num_y, str(day))
-                        # Photo in upper-right
+                        # Photo: upper-right, 2/3 width, 55% height
                         try:
-                            photo_w = col_w * 2 / 3 - 0.5 * mm
-                            photo_h = row_h * 0.75 - 1 * mm
+                            photo_w = col_w * 2 / 3 - 1 * mm
+                            photo_h = row_h * 0.55
                             photo_x = x + col_w / 3 + 0.5 * mm
-                            photo_y = y + (row_h - photo_h) / 2
+                            photo_y = y + row_h * 0.25  # bottom of photo
                             c.drawImage(day_images[(day, month_num)], photo_x, photo_y,
-                                       width=photo_w, height=photo_h, mask='auto')
+                                        width=photo_w, height=photo_h, mask='auto')
                         except Exception:
                             pass
                     else:
-                        # Number centered in cell, fit font to cell width
+                        # Number centered in cell (vertically and horizontally)
                         c.setFont("Helvetica-Bold", 44)
                         c.setFillColor(day_weekend if is_weekend else day_normal)
                         num_w = c.stringWidth(str(day), "Helvetica-Bold", 44)
-                        # Baseline positioned so descender doesn't overflow bottom
-                        num_y = y + row_h - 2.5 * mm
+                        # Font metrics for centered text
+                        fs = 44
+                        cap_h = fs * 25.4 / 72 * 0.7   # ~10.9mm
+                        desc = fs * 25.4 / 72 * 0.2    # ~3.1mm
+                        # Center text in cell
                         num_x = x + (col_w - num_w) / 2
+                        num_y = y + row_h / 2 - (cap_h - desc) / 2
                         c.drawString(num_x, num_y, str(day))
 
             real_row += 1
