@@ -106,10 +106,10 @@ def scan_images(directory: str, year: int):
     """Return (month_main, day_images).
 
     month_main:   dict month_name -> filepath
-    day_images:   dict (day, month_num) -> filepath
+    day_images:   dict (day, month_num) -> [filepath, ...]  (list so 2+ birthdays on same day work)
     """
     month_main: dict[str, str] = {}
-    day_images: dict[tuple[int, int], str] = {}
+    day_images: dict[tuple[int, int], list[str]] = {}
 
     for name in sorted(os.listdir(directory)):
         if not _valid_img_ext(name):
@@ -120,7 +120,10 @@ def scan_images(directory: str, year: int):
 
         if day_month:
             day, month_num = day_month
-            day_images[(day, month_num)] = full
+            key = (day, month_num)
+            if key not in day_images:
+                day_images[key] = []
+            day_images[key].append(full)
             continue
 
         # Fallback: DD-MM.ext
@@ -132,7 +135,10 @@ def scan_images(directory: str, year: int):
                 day = int(day_part)
                 month_num = int(month_part)
                 if 1 <= day <= 31 and 1 <= month_num <= 12:
-                    day_images[(day, month_num)] = full
+                    key = (day, month_num)
+                    if key not in day_images:
+                        day_images[key] = []
+                    day_images[key].append(full)
                     continue
             except ValueError:
                 pass
@@ -268,14 +274,24 @@ def generate_html(month_main: dict, day_images: dict,
                 else:
                     is_weekend = day_idx >= 5
                     wc = ' weekend' if is_weekend else ''
-                    if (day, month_num) in day_images:
-                        img_data = _embed_image(day_images[(day, month_num)])
+                    photo_files = day_images.get((day, month_num), [])
+                    photo_count = len(photo_files)
+                    if photo_count > 0:
+                        img_data = _embed_image(photo_files[0])
                         if img_data:
                             src, _ = img_data
+                            photos_html = f'<div class="day-photo"><img src="{src}" alt="Día {day}"></div>'
+                            if photo_count > 1:
+                                extra = ""
+                                for pf in photo_files[1:]:
+                                    ed = _embed_image(pf)
+                                    if ed:
+                                        extra += f'<div class="day-photo"><img src="{ed[0]}" alt="Día {day}"></div>'
+                                photos_html += extra
                             week_cells += (
                                 f'<div class="dcell has-img{wc}">'
                                 f'<span class="day-number">{day}</span>'
-                                f'<div class="day-photo"><img src="{src}" alt="Día {day}"></div>'
+                                f'{photos_html}'
                                 f'</div>'
                             )
                         else:
@@ -608,7 +624,9 @@ def generate_pdf(month_main: dict, day_images: dict,
 
                 is_empty = day is None
                 is_weekend = day_idx >= 5
-                has_photo = not is_empty and (day, month_num) in day_images
+                photo_files = day_images.get((day, month_num), [])
+                has_photo = not is_empty and len(photo_files) > 0
+                photo_count = len(photo_files) if not is_empty else 0
 
                 # Cell border
                 c.setStrokeColor(border_color)
@@ -616,37 +634,59 @@ def generate_pdf(month_main: dict, day_images: dict,
                 c.rect(x, y, col_w, row_h, fill=0, stroke=1)
 
                 if not is_empty:
-                    if has_photo:
-                        # Layout: number lower-left (1/3 width), photo upper-right (2/3 width)
-                        c.setFont("Helvetica-Bold", 32)
-                        c.setFillColor(day_weekend if is_weekend else day_normal)
-                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 32)
-                        # Center in left third of cell
-                        num_x = x + (col_w / 3 - num_w) / 2
-                        # Baseline: lower portion of cell, 7% from bottom
-                        fs = 32
-                        num_y = y + row_h * 0.07
-                        c.drawString(num_x, num_y, str(day))
-                        # Photo: upper-right, 2/3 width, 55% height
+                    if photo_count == 1:
+                        # Single photo: number lower-left, photo upper-right (2/3 width)
                         try:
                             photo_w = col_w * 2 / 3 - 1 * mm
                             photo_h = row_h * 0.55
                             photo_x = x + col_w / 3 + 0.5 * mm
-                            photo_y = y + row_h * 0.25  # bottom of photo
-                            c.drawImage(day_images[(day, month_num)], photo_x, photo_y,
+                            photo_y = y + row_h * 0.25
+                            c.drawImage(photo_files[0], photo_x, photo_y,
                                         width=photo_w, height=photo_h, mask='auto')
                         except Exception:
                             pass
+                        c.setFont("Helvetica-Bold", 32)
+                        c.setFillColor(day_weekend if is_weekend else day_normal)
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 32)
+                        num_x = x + (col_w / 3 - num_w) / 2
+                        num_y = y + row_h * 0.07
+                        c.drawString(num_x, num_y, str(day))
+                    elif photo_count >= 2:
+                        # Two photos: stacked top-right (each 1/3 height, 1/2 width)
+                        # Number: bottom 1/3, full width
+                        photo_h = row_h / 3 - 0.5 * mm
+                        photo_w = col_w / 2 - 1 * mm
+                        # Photo 1: top half of right 1/2 of cell
+                        try:
+                            p1_x = x + col_w / 2
+                            p1_y = y + row_h * 2 / 3
+                            c.drawImage(photo_files[0], p1_x, p1_y,
+                                        width=photo_w, height=photo_h, mask='auto')
+                        except Exception:
+                            pass
+                        # Photo 2: middle of right 1/2 of cell
+                        try:
+                            p2_x = x + col_w / 2
+                            p2_y = y + row_h / 3
+                            c.drawImage(photo_files[1], p2_x, p2_y,
+                                        width=photo_w, height=photo_h, mask='auto')
+                        except Exception:
+                            pass
+                        # Number: centered in bottom 1/3
+                        c.setFont("Helvetica-Bold", 36)
+                        c.setFillColor(day_weekend if is_weekend else day_normal)
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 36)
+                        num_x = x + (col_w - num_w) / 2
+                        num_y = y + row_h * 0.2
+                        c.drawString(num_x, num_y, str(day))
                     else:
-                        # Number centered in cell (vertically and horizontally)
+                        # No photo, just number centered
                         c.setFont("Helvetica-Bold", 44)
                         c.setFillColor(day_weekend if is_weekend else day_normal)
                         num_w = c.stringWidth(str(day), "Helvetica-Bold", 44)
-                        # Font metrics for centered text
                         fs = 44
-                        cap_h = fs * 25.4 / 72 * 0.7   # ~10.9mm
-                        desc = fs * 25.4 / 72 * 0.2    # ~3.1mm
-                        # Center text in cell
+                        cap_h = fs * 25.4 / 72 * 0.7
+                        desc = fs * 25.4 / 72 * 0.2
                         num_x = x + (col_w - num_w) / 2
                         num_y = y + row_h / 2 - (cap_h - desc) / 2
                         c.drawString(num_x, num_y, str(day))
@@ -722,11 +762,11 @@ PDF:
 
     total_day = len(day_images)
     if total_day > 0:
-        print(f"\n  🎂  {total_day} fotos de día/especial:")
+        print(f"\n  🎂  {total_day} días con foto(s) de cumpleaños/eventos:")
         for (day, month_num) in sorted(day_images.keys()):
-            path = day_images[(day, month_num)]
-            rel = os.path.relpath(path, work_dir)
-            print(f"     {day:2d}/{month_num:02d}  →  {rel}")
+            paths = day_images[(day, month_num)]
+            rels = ", ".join(os.path.relpath(p, work_dir) for p in paths)
+            print(f"     {day:2d}/{month_num:02d}  →  {rels}")
     else:
         print("\n  ⚠  No se encontraron fotos de día.")
         print("     Nombra las fotos: DD-MM.png (ej: 22-01.png = 22 de enero)")
