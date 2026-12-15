@@ -652,22 +652,22 @@ def generate_pdf(month_main: dict, day_images: dict,
                         num_y = y + row_h * 0.07
                         c.drawString(num_x, num_y, str(day))
                     elif photo_count >= 2:
-                        # Two photos: stacked top-right (each 1/3 height, 1/2 width)
+                        # Two photos: side by side top 2/3 (each 2/3 height, 1/2 width)
                         # Number: bottom 1/3, full width
-                        photo_h = row_h / 3 - 0.5 * mm
-                        photo_w = col_w / 2 - 1 * mm
-                        # Photo 1: top half of right 1/2 of cell
+                        photo_h = row_h * 2 / 3 - 1 * mm
+                        photo_w = col_w / 2 - 0.5 * mm
+                        # Photo 1: top-left of cell
                         try:
-                            p1_x = x + col_w / 2
-                            p1_y = y + row_h * 2 / 3
+                            p1_x = x
+                            p1_y = y + row_h / 3 + 0.5 * mm
                             c.drawImage(photo_files[0], p1_x, p1_y,
                                         width=photo_w, height=photo_h, mask='auto')
                         except Exception:
                             pass
-                        # Photo 2: middle of right 1/2 of cell
+                        # Photo 2: top-right of cell
                         try:
-                            p2_x = x + col_w / 2
-                            p2_y = y + row_h / 3
+                            p2_x = x + col_w / 2 + 0.5 * mm
+                            p2_y = y + row_h / 3 + 0.5 * mm
                             c.drawImage(photo_files[1], p2_x, p2_y,
                                         width=photo_w, height=photo_h, mask='auto')
                         except Exception:
