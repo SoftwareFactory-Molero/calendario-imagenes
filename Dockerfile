@@ -4,6 +4,6 @@ WORKDIR /app
 
 COPY calendario.py .
 
-RUN chmod +x calendario.py
+RUN pip install --no-cache-dir reportlab && chmod +x calendario.py
 
 ENTRYPOINT ["python", "calendario.py"]
