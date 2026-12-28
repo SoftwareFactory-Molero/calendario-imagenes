@@ -70,6 +70,20 @@ Enero2.png                    → foto extra para collage
 python3 calendario.py --year 2027 --theme clásico
 ```
 
+## Documentación
+
+- [Arquitectura](docs/ARCHITECTURE.md)
+
+## Contenedor: un solo uso, nunca siempre levantado
+
+El wrapper no deja un servicio corriendo: cada llamada crea un contenedor `...-run-...` con `--rm` y lo elimina al terminar. No publica puertos ni define `restart`. Para verificar que no queda nada:
+
+```bash
+docker ps --filter ancestor=calendario-imagenes-app:latest
+```
+
+Debe devolver vacío (salvo una ejecución en curso).
+
 ## Estructura del calendario
 
 Cada tarjeta de mes contiene:
