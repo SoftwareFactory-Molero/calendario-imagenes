@@ -8,7 +8,7 @@ Escanea la carpeta actual buscando:
 
 Genera:
   - calendario.html    (12 páginas A3 vertical, una por mes)
-  - calendario.pdf     (si se usa --pdf, generado directamente con WeasyPrint)
+  - calendario.pdf     (si se usa --pdf, generado directamente con ReportLab)
 
 Uso:
     cd /ruta/con/fotos
@@ -227,6 +227,46 @@ def _embed_image(path: str) -> tuple[str, str] | None:
         return None
 
 
+def _fit_image(path: str, box_w: float, box_h: float) -> tuple[float, float]:
+    """Fit image into (box_w, box_h) preserving aspect ratio (contain).
+    Returns (width, height) to draw at, in the same units as the box."""
+    iw, ih = 3, 2  # fallback landscape 3:2
+    try:
+        from reportlab.lib.utils import ImageReader
+        w, h = ImageReader(path).getSize()
+        if w and h:
+            iw, ih = w, h
+    except Exception:
+        pass
+    scale = min(box_w / iw, box_h / ih)
+    return iw * scale, ih * scale
+
+
+def _draw_cover(c, path: str, x: float, y: float, w: float, h: float) -> None:
+    """Draw `path` into box (x, y, w, h) using cover: fill the box, crop the
+    overflow, preserve the aspect ratio (no distortion). Clips to the box so
+    the crop never bleeds into neighbouring cells. Same idea as CSS
+    `object-fit: cover` used by the HTML generator."""
+    from reportlab.lib.utils import ImageReader
+    iw, ih = 3, 2  # fallback landscape 3:2
+    try:
+        pw, ph = ImageReader(path).getSize()
+        if pw and ph:
+            iw, ih = pw, ph
+    except Exception:
+        pass
+    scale = max(w / iw, h / ih)
+    dw, dh = iw * scale, ih * scale
+    dx = x + (w - dw) / 2
+    dy = y + (h - dh) / 2
+    c.saveState()
+    _p = c.beginPath()
+    _p.rect(x, y, w, h)
+    c.clipPath(_p, stroke=0)
+    c.drawImage(path, dx, dy, width=dw, height=dh, mask='auto')
+    c.restoreState()
+
+
 def _copy_images_to_dir(images_dict: dict, tmp_dir: str) -> dict:
     """Copy images to tmp_dir, return key -> new_path."""
     result = {}
@@ -358,7 +398,7 @@ def generate_html(month_main: dict, day_images: dict,
 
     .month-photo {{
         width: 100%;
-        height: 100mm;
+        height: 60%;
         flex-shrink: 0;
         display: flex;
         align-items: center;
@@ -553,7 +593,7 @@ def generate_pdf(month_main: dict, day_images: dict,
     usable_h = page_h - margin_t - margin_b
 
     # Layout constants
-    header_h = 100 * mm
+    header_h = 0.6 * usable_h   # 60% vertical para la foto de mes
     title_h = 18 * mm
     daynames_h = 3 * mm
     grid_h = usable_h - header_h - title_h - daynames_h
@@ -577,15 +617,17 @@ def generate_pdf(month_main: dict, day_images: dict,
         month_num = mi + 1
         grid = get_month_days(year, month_num)
 
-        # --- Header photo ---
+        # --- Header photo (60% vertical, centrada y sin distorsión) ---
         if month_name in month_main:
             img_path = month_main[month_name]
-            img_w = 250 * mm
-            img_h = 90 * mm
-            img_x = margin_l + (usable_w - img_w) / 2
-            img_y = margin_t + page_h - margin_t - img_h
+            box_w = usable_w
+            box_h = header_h
+            fit_w, fit_h = _fit_image(img_path, box_w, box_h)
+            img_x = margin_l + (box_w - fit_w) / 2
+            hdr_bot = page_h - margin_t - header_h
+            img_y = hdr_bot + (box_h - fit_h) / 2
             try:
-                c.drawImage(img_path, img_x, img_y, width=img_w, height=img_h, mask='auto')
+                c.drawImage(img_path, img_x, img_y, width=fit_w, height=fit_h, mask='auto')
             except Exception:
                 pass
 
@@ -635,49 +677,43 @@ def generate_pdf(month_main: dict, day_images: dict,
 
                 if not is_empty:
                     if photo_count == 1:
-                        # Single photo: number lower-left, photo upper-right (2/3 width)
+                        # Single photo: square cover-cropped photo (right),
+                        # day number centered in the remaining left space.
+                        size = min(col_w * 0.5, row_h * 0.72)
+                        photo_x = x + col_w - size - 1.2 * mm
+                        photo_y = y + (row_h - size) / 2
                         try:
-                            photo_w = col_w * 2 / 3 - 1 * mm
-                            photo_h = row_h * 0.55
-                            photo_x = x + col_w / 3 + 0.5 * mm
-                            photo_y = y + row_h * 0.25
-                            c.drawImage(photo_files[0], photo_x, photo_y,
-                                        width=photo_w, height=photo_h, mask='auto')
+                            _draw_cover(c, photo_files[0], photo_x, photo_y, size, size)
                         except Exception:
                             pass
-                        c.setFont("Helvetica-Bold", 32)
+                        fs = 32
+                        c.setFont("Helvetica-Bold", fs)
                         c.setFillColor(day_weekend if is_weekend else day_normal)
-                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 32)
-                        num_x = x + (col_w / 3 - num_w) / 2
-                        num_y = y + row_h * 0.07
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", fs)
+                        num_x = x + ((photo_x - x) - num_w) / 2
+                        cap_h = fs * 25.4 / 72 * 0.7
+                        num_y = y + row_h / 2 - cap_h / 2
                         c.drawString(num_x, num_y, str(day))
                     elif photo_count >= 2:
-                        # Two photos: side by side top 2/3 (each 2/3 height, 1/2 width)
-                        # Number: bottom 1/3, full width
-                        photo_h = row_h * 2 / 3 - 1 * mm
-                        photo_w = col_w / 2 - 0.5 * mm
-                        # Photo 1: top-left of cell
+                        # Two photos: square cover-cropped, side by side on top;
+                        # day number centered in the bottom strip.
+                        size = min((col_w - 3 * mm) / 2, row_h * 0.58 - 1 * mm)
+                        gap = 1.2 * mm
+                        total_w = 2 * size + gap
+                        start_x = x + (col_w - total_w) / 2
+                        photo_y = y + row_h * 0.42 + (row_h * 0.58 - size) / 2
                         try:
-                            p1_x = x
-                            p1_y = y + row_h / 3 + 0.5 * mm
-                            c.drawImage(photo_files[0], p1_x, p1_y,
-                                        width=photo_w, height=photo_h, mask='auto')
+                            _draw_cover(c, photo_files[0], start_x, photo_y, size, size)
+                            _draw_cover(c, photo_files[1], start_x + size + gap, photo_y, size, size)
                         except Exception:
                             pass
-                        # Photo 2: top-right of cell
-                        try:
-                            p2_x = x + col_w / 2 + 0.5 * mm
-                            p2_y = y + row_h / 3 + 0.5 * mm
-                            c.drawImage(photo_files[1], p2_x, p2_y,
-                                        width=photo_w, height=photo_h, mask='auto')
-                        except Exception:
-                            pass
-                        # Number: centered in bottom 1/3
-                        c.setFont("Helvetica-Bold", 36)
+                        fs = 28
+                        c.setFont("Helvetica-Bold", fs)
                         c.setFillColor(day_weekend if is_weekend else day_normal)
-                        num_w = c.stringWidth(str(day), "Helvetica-Bold", 36)
+                        num_w = c.stringWidth(str(day), "Helvetica-Bold", fs)
                         num_x = x + (col_w - num_w) / 2
-                        num_y = y + row_h * 0.2
+                        cap_h = fs * 25.4 / 72 * 0.7
+                        num_y = y + (row_h * 0.42) / 2 - cap_h / 2
                         c.drawString(num_x, num_y, str(day))
                     else:
                         # No photo, just number centered
@@ -737,7 +773,7 @@ PDF:
     parser.add_argument("--dry-run", action="store_true",
                         help="Solo listar imágenes, no generar archivo")
     parser.add_argument("--pdf", action="store_true",
-                        help="Genera PDF directo con WeasyPrint")
+                        help="Genera PDF directo con ReportLab")
 
     args = parser.parse_args()
 
